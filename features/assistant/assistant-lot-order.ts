@@ -34,6 +34,23 @@ export function proposedTicketOrder<T extends Lot>(lots: T[]): T[] {
 /** Resolve explicit moves against actual visible sectors, never guessed sector names. */
 export function resolveTicketOrder<T extends Lot>(lots: T[], message: string): { lots: T[]; explanation: string; error?: string } {
   const visible = orderTicketLots(lots.filter(lot => lot.status === "ACTIVE" || lot.status === "SOLD_OUT"));
+  // An explicit complete list takes precedence over the default price ordering.
+  // Match only visible lot names, so paused lots with the same name cannot be moved.
+  if (/ordem\s+exata/i.test(normalize(message))) {
+    const byName = new Map<string, T[]>();
+    for (const lot of visible) {
+      const name = normalize(lot.name).replace(/[^a-z0-9]+/g, " ").trim();
+      byName.set(name, [...(byName.get(name) || []), lot]);
+    }
+    const requested = message.split(/\r?\n/).map((line) =>
+      normalize(line).replace(/^\s*\d+\s*[.):-]\s*/, "").replace(/[^a-z0-9]+/g, " ").trim()
+    ).filter((line) => byName.has(line));
+    if (requested.length !== visible.length || new Set(requested).size !== visible.length ||
+        requested.some((name) => byName.get(name)?.length !== 1)) {
+      return { lots: visible, explanation: "", error: "A ordem exata deve listar uma vez cada ingresso ativo, com os nomes completos e sem ingressos pausados. Nenhuma mudança foi feita." };
+    }
+    return { lots: requested.map((name) => byName.get(name)![0]), explanation: "Aplicar a ordem exata informada para todos os ingressos visíveis, sem alterar os dados dos lotes." };
+  }
   const groups = new Map<string, T[]>();
   for (const lot of visible) {
     const key = normalize(sectorFromLotName(lot.name)).replace(/\s+/g, " ").trim();

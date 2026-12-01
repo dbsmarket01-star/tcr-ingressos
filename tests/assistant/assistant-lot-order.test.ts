@@ -40,3 +40,25 @@ describe("explicit sector moves",()=>{
  it("rejects missing destination rather than executing generic sorting",()=>{expect(resolveTicketOrder(rows,"Mova Ouro antes do Bronze").error).toBeTruthy();});
  it("does not intercept price/name changes as sector moves",()=>{expect(isTicketOrderRequest("Coloque o preço de Ouro em R$ 200")).toBe(false);expect(isTicketOrderRequest("Mova Primeira Fileira antes dos camarotes")).toBe(true);});
 });
+
+describe("complete explicit ticket order", () => {
+  const rows = [
+    lot("pm", "PISTA - MEIA ENTRADA", 0, 15790),
+    lot("ps", "PISTA - SOLIDÁRIO", 1, 16790),
+    lot("pi", "PISTA - INTEIRA", 2, 31790),
+    lot("cm", "CADEIRA - MEIA ENTRADA", 3, 23790),
+    lot("cs", "CADEIRA - SOLIDÁRIO", 4, 24790),
+    lot("ci", "CADEIRA - INTEIRA", 5, 49790),
+    lot("paused", "PISTA - SOLIDÁRIO", 6, 13790, "PAUSED")
+  ];
+
+  it("honors the listed category order even when it differs from price order", () => {
+    const result = resolveTicketOrder(rows, `Organize os ingressos na ordem exata:\n1. PISTA - SOLIDÁRIO\n2. PISTA - MEIA ENTRADA\n3. PISTA - INTEIRA\n4. CADEIRA - SOLIDÁRIO\n5. CADEIRA - MEIA ENTRADA\n6. CADEIRA - INTEIRA`);
+    expect(result.error).toBeUndefined();
+    expect(result.lots.map((item) => item.id)).toEqual(["ps", "pm", "pi", "cs", "cm", "ci"]);
+  });
+
+  it("rejects incomplete lists instead of falling back to price order", () => {
+    expect(resolveTicketOrder(rows, "Organize os ingressos na ordem exata:\n1. PISTA - SOLIDÁRIO").error).toBeTruthy();
+  });
+});
