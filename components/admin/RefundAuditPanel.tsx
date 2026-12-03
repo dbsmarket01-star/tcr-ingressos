@@ -18,6 +18,7 @@ type Result = {
   eligible: boolean;
   amountInCents: number;
   confirmedSplitRefundInCents: number;
+  evidence?: unknown;
 };
 const delay = () => new Promise((r) => setTimeout(r, 3500));
 export function RefundAuditPanel() {
@@ -28,6 +29,7 @@ export function RefundAuditPanel() {
       Awaited<ReturnType<typeof synchronizeRefund>>[]
     >([]),
     [ready, setReady] = useState(false);
+  const [codes,setCodes] = useState("");
   const checkpoint = useRef({ charges: [] as RefundCharge[], offset: 0, complete: false });
   async function preview() {
     setBusy(true);
@@ -35,7 +37,20 @@ export function RefundAuditPanel() {
     setResults([]);
     setApplied([]);
     try {
-      const orders = await refundAuditOrders();
+      const selectedCodes = [...new Set(codes.toUpperCase().split(/[\s,;]+/).filter(Boolean))];
+      const orders = await refundAuditOrders(selectedCodes);
+      if(selectedCodes.length) {
+        const rows: Result[] = [];
+        for(const p of orders) {
+          const {decision} = await confirmRefundCandidate(p.id);
+          rows.push({paymentId:p.id,code:p.order.code,event:p.order.event.title,reason:decision.reason,eligible:decision.eligible,amountInCents:decision.amountInCents,confirmedSplitRefundInCents:decision.charges.reduce((s,c)=>s+c.splitRefundInCents,0),evidence:decision});
+          setMessage(`Revisando pedidos selecionados: ${rows.length}/${orders.length}. Nenhum pedido alterado.`);
+          await delay();
+        }
+        setResults(rows);setReady(true);
+        setMessage(`Prévia selecionada concluída: ${rows.filter(r=>r.eligible).length} estornos integrais confirmados; ${selectedCodes.length-orders.length} códigos não localizados.`);
+        return;
+      }
       const saved = checkpoint.current;
       const charges = saved.charges;
       let offset = saved.offset;
@@ -92,6 +107,7 @@ export function RefundAuditPanel() {
         const check = await confirmRefundCandidate(row.paymentId);
         row.eligible = check.decision.eligible;
         row.reason = check.decision.reason;
+        row.evidence = check.decision;
         row.amountInCents = check.decision.amountInCents;
         row.confirmedSplitRefundInCents=check.decision.charges.reduce((sum,c)=>sum+c.splitRefundInCents,0);
         confirmed++;
@@ -179,6 +195,9 @@ export function RefundAuditPanel() {
         utilizados ou de eventos encerrados. Estornos parciais ficam para
         revisão.
       </p>
+      <label style={{display:"block",marginBottom:16}}>Pedidos específicos (opcional)
+        <textarea aria-label="Pedidos específicos" disabled={busy} value={codes} onChange={e=>setCodes(e.target.value)} placeholder="Deixe vazio para todos; ou cole códigos de pedidos separados por espaço." style={{display:"block",width:"100%",minHeight:60}} />
+      </label>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <button className="button" disabled={busy} onClick={preview}>
           Consultar prévia no Asaas

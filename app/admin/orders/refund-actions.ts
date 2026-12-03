@@ -20,10 +20,11 @@ async function refundOwner() {
   if (org.slug !== "tcr-ingressos") throw Error("Operacao nao habilitada.");
   return org;
 }
-export async function refundAuditOrders() {
+export async function refundAuditOrders(codes: string[] = []) {
+  if(codes.length > 200 || codes.some(c=>!/^ING-[A-Z0-9-]+$/.test(c))) throw Error("Codigos invalidos.");
   const org = await refundOwner();
   return prisma.payment.findMany({
-    where: { provider: "ASAAS", order: { event: { organizationId: org.id } } },
+    where: { provider: "ASAAS", order: { event: { organizationId: org.id }, ...(codes.length ? {code:{in:codes}} : {}) } },
     select: {
       id: true,
       externalId: true,

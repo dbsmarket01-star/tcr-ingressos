@@ -4,7 +4,7 @@ Escopo: estornos integrais concluídos desde 01/11/2026. Não emite reembolsos n
 
 ## Prova exigida
 
-Vínculo exato de pagamento, externalReference e organização. Em parcelamentos, todas as cobranças são paginadas e somadas; DONE deve cobrir integralmente o valor do pedido. Parciais, disputas, referências incompatíveis e valores divergentes ficam para revisão, conforme a regra comercial de estorno integral. Data preferida: effectiveDate do Asaas. Na ausência, dateCreated do refund DONE é registrada com origem explícita; ela pode ser a data da solicitação, não a liquidação bancária.
+Vínculo exato de pagamento, externalReference e organização. Em parcelamentos, todas as cobranças são paginadas e somadas; DONE deve cobrir exatamente a soma real das cobranças. Diferença de arredondamento de até 2 centavos entre a soma das parcelas e o pedido local é registrada separadamente; Order.refundedInCents não excede o total local, e PaymentRefund preserva o valor real de cada cobrança. Parciais, disputas, referências incompatíveis e valores divergentes ficam para revisão, conforme a regra comercial de estorno integral. Data preferida: effectiveDate do Asaas. Na ausência, dateCreated do refund DONE é registrada com origem explícita; ela pode ser a data da solicitação, não a liquidação bancária.
 
 ## Integridade
 

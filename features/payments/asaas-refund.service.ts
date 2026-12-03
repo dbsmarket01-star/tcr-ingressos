@@ -272,6 +272,8 @@ export async function applyVerifiedAsaasRefund(
                 rawPayload: json(evidence),
                 reconciliation: json({
                   observedAt: new Date(),
+                  providerAmountInCents: decision.providerAmountInCents,
+                  roundingAdjustmentInCents: decision.roundingAdjustmentInCents,
                   holdReason,
                   releasedQuantity,
                   canceledTickets: canceled.count,

@@ -107,14 +107,16 @@ export function evaluateAsaasRefund(
   if (period && (refundedAt < period.from || refundedAt > period.to))
     return review("OUTSIDE_REFUND_PERIOD");
   const amountInCents = items.reduce((n, i) => n + i.amountInCents, 0);
-  if (amountInCents > order.totalInCents) return review("REFUND_EXCEEDS_ORDER");
-  if (amountInCents < order.totalInCents)
+  if (amountInCents > gross) return review("REFUND_EXCEEDS_ORDER");
+  if (amountInCents < gross)
     return review("PARTIAL_REFUND_REQUIRES_REVIEW");
   return {
     eligible: true as const,
     reason: null,
-    full: amountInCents === order.totalInCents,
-    amountInCents,
+    full: true,
+    amountInCents: order.totalInCents,
+    providerAmountInCents: amountInCents,
+    roundingAdjustmentInCents: amountInCents - order.totalInCents,
     refundedAt,
     charges: items,
   };
