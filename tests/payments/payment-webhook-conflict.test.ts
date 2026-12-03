@@ -22,6 +22,8 @@ const prismaMock = {
     updateMany: vi.fn(),
     create: vi.fn()
   },
+  ticketLot: { findUnique: vi.fn() },
+  ticketLotOption: { findUnique: vi.fn() },
   coupon: {
     update: vi.fn()
   },
@@ -90,6 +92,50 @@ describe("payment webhook conflict handling", () => {
       status: "accepted",
       from: "A2 Imergidos <ingressos@a2imergidos.com.br>"
     });
+  });
+
+  it("accepts the second paid closed camarote without issuing duplicate tickets or changing stock", async () => {
+    const payment = {
+      id: "pay_camarote_2",
+      orderId: "order_camarote_2",
+      status: "PENDING",
+      amountInCents: 159790,
+      externalId: "asaas_camarote_2",
+      order: {
+        id: "order_camarote_2",
+        code: "ING-CAMAROTE-2",
+        eventId: "event_future",
+        couponId: null,
+        status: "PENDING_PAYMENT",
+        expiresAt: new Date(Date.now() + 60_000),
+        ticketsEmailSentAt: null,
+        ticketsEmailStatus: null,
+        customer: { email: "buyer@example.com", name: "Buyer" },
+        items: [{ id: "item_camarote_2", lotId: "lot_camarote", quantity: 1, admissionsPerUnit: 10, inventoryReserved: false, lotOptionId: "option_12" }],
+        event: {
+          title: "Evento futuro", startsAt: new Date(Date.now() + 86_400_000), endsAt: null, status: "PUBLISHED",
+          venueName: "Local", autoPurchaseApprovedEmailEnabled: true,
+          organization: { slug: "tcr-ingressos", name: "TCR", publicDomain: "tcringressos.app.br", adminDomain: "produtor.tcringressos.app.br", primaryColor: "#115533" }
+        },
+        orderSeats: [], tickets: []
+      }
+    };
+    prismaMock.$transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => Promise<unknown>) => callback(prismaMock as never));
+    prismaMock.payment.findFirst.mockResolvedValue(payment);
+    prismaMock.payment.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.payment.findUniqueOrThrow.mockResolvedValue({ ...payment, status: "APPROVED" });
+    prismaMock.ticketLot.findUnique.mockResolvedValue({ totalQuantity: 1, soldQuantity: 1, reservedQuantity: 0, status: "ACTIVE" });
+    prismaMock.ticketLotOption.findUnique.mockResolvedValue({ soldQuantity: 1, reservedQuantity: 0, status: "ACTIVE" });
+
+    const { handlePaymentWebhook } = await import("@/features/payments/payment.service");
+    const result = await handlePaymentWebhook({ externalId: payment.externalId, status: "APPROVED", rawPayload: { id: payment.externalId, value: 1597.9 } });
+
+    expect(result.status).toBe("APPROVED");
+    expect(prismaMock.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: { failureReason: "PAID_CAMAROTE_CONFLICT_REQUIRES_REVIEW" } }));
+    expect(prismaMock.order.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "PAID" }) }));
+    expect(prismaMock.ticket.create).not.toHaveBeenCalled();
+    expect(prismaMock.$executeRaw).not.toHaveBeenCalled();
+    expect(sendTicketsEmailMock).not.toHaveBeenCalled();
   });
 
   it("confirms an expired order when Asaas later reports a received Pix", async () => {

@@ -1,0 +1,1 @@
+ALTER TABLE "OrderItem" ADD COLUMN "inventoryReserved" BOOLEAN NOT NULL DEFAULT TRUE;

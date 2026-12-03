@@ -1083,6 +1083,7 @@ model OrderItem {
   lotOptionId                     String?
   quantity                        Int
   admissionsPerUnit               Int      @default(1)
+  inventoryReserved               Boolean  @default(true)
   unitPriceInCents                Int
   serviceFeeBps                   Int      @default(0)
   serviceFeeInCents               Int      @default(0)

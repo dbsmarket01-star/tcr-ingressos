@@ -1181,6 +1181,7 @@ export async function handlePaymentWebhook(payload: WebhookPayload) {
               cardInterestInCents: true,
               discountInCents: true,
               totalInCents: true,
+              expiresAt: true,
               ticketsEmailSentAt: true,
               ticketsEmailStatus: true,
               purchaseApprovedWhatsAppSentAt: true,
@@ -1204,11 +1205,14 @@ export async function handlePaymentWebhook(payload: WebhookPayload) {
                 select: {
                   title: true,
                   startsAt: true,
+                  endsAt: true,
+                  status: true,
                   venueName: true,
                   autoPurchaseApprovedEmailEnabled: true,
                   organization: {
                     select: {
                       id: true,
+                      slug: true,
                       name: true,
                       publicDomain: true,
                       adminDomain: true,
@@ -1476,10 +1480,57 @@ export async function handlePaymentWebhook(payload: WebhookPayload) {
           };
         }
 
+        // A closed camarote is offered to multiple pending buyers. A payment is
+        // never discarded, but only the first confirmed buyer gets inventory/QRs.
+        // A delayed confirmation for an event already over is also paid but
+        // requires manual fulfillment review instead of issuing unusable QRs.
+        const eventAlreadyOver = payment.order.event.organization?.slug === "tcr-ingressos" &&
+          (payment.order.event.status === "CANCELED" ||
+            (payment.order.event.endsAt ?? new Date(payment.order.event.startsAt.getTime() + 8 * 60 * 60 * 1000)) < paidAt);
+        const orderDeadlinePassed = payment.order.event.organization?.slug === "tcr-ingressos" &&
+          Boolean(payment.order.expiresAt && payment.order.expiresAt < paidAt);
+        let fulfillmentIssue = eventAlreadyOver
+          ? "PAID_AFTER_EVENT_REQUIRES_REVIEW"
+          : orderDeadlinePassed
+            ? "PAID_AFTER_EXPIRY_REQUIRES_REVIEW"
+            : null;
+        if (!fulfillmentIssue) {
+          for (const item of payment.order.items) {
+            if (item.inventoryReserved !== false) continue;
+            const lot = await tx.ticketLot.findUnique({ where: { id: item.lotId }, select: { totalQuantity: true, soldQuantity: true, reservedQuantity: true, status: true } });
+            const option = item.lotOptionId
+              ? await tx.ticketLotOption.findUnique({ where: { id: item.lotOptionId }, select: { soldQuantity: true, reservedQuantity: true, status: true } })
+              : null;
+            if (!lot || lot.status !== "ACTIVE" || lot.soldQuantity + lot.reservedQuantity + item.quantity > lot.totalQuantity ||
+                (item.lotOptionId && (!option || option.status !== "ACTIVE" || option.soldQuantity || option.reservedQuantity))) {
+              fulfillmentIssue = "PAID_CAMAROTE_CONFLICT_REQUIRES_REVIEW";
+              break;
+            }
+          }
+        }
+
+        if (fulfillmentIssue) {
+          if (payment.order.status === OrderStatus.PENDING_PAYMENT) {
+            for (const item of payment.order.items) {
+              if (item.inventoryReserved === false) continue;
+              await tx.$executeRaw`
+                UPDATE "TicketLot" SET "reservedQuantity" = GREATEST("reservedQuantity" - ${item.quantity}, 0)
+                WHERE "id" = ${item.lotId}
+              `;
+              await releaseReservedTicketLotOption(tx, item.lotOptionId, item.quantity);
+            }
+            await releaseSeatReservationsForOrder(tx, payment.orderId, paidAt);
+          }
+          await tx.payment.update({ where: { id: payment.id }, data: { failureReason: fulfillmentIssue } });
+          await tx.order.update({ where: { id: payment.orderId }, data: { status: OrderStatus.PAID, paidAt, canceledAt: null } });
+          const paidPayment = await tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
+          return { payment: paidPayment, orderId: payment.orderId, email: null, whatsapp: null };
+        }
+
         const shouldConsumeReservation = payment.order.status === OrderStatus.PENDING_PAYMENT;
 
         for (const item of payment.order.items) {
-          const updatedRows = shouldConsumeReservation
+          const updatedRows = shouldConsumeReservation && item.inventoryReserved !== false
             ? await tx.$executeRaw`
                 UPDATE "TicketLot"
                 SET
@@ -1492,13 +1543,14 @@ export async function handlePaymentWebhook(payload: WebhookPayload) {
                 UPDATE "TicketLot"
                 SET "soldQuantity" = "soldQuantity" + ${item.quantity}
                 WHERE "id" = ${item.lotId}
+                  AND "soldQuantity" + "reservedQuantity" + ${item.quantity} <= "totalQuantity"
               `;
 
           if (updatedRows !== 1) {
             throw new Error("Nao foi possivel confirmar o estoque reservado.");
           }
 
-          if (shouldConsumeReservation) {
+          if (shouldConsumeReservation && item.inventoryReserved !== false) {
             await confirmReservedTicketLotOption(tx, item.lotOptionId, item.quantity);
           } else {
             await sellTicketLotOptionWithoutReservation(tx, item.lotOptionId, item.quantity);
@@ -1637,7 +1689,7 @@ export async function handlePaymentWebhook(payload: WebhookPayload) {
         }
 
         if (payment.order.status === OrderStatus.PAID) {
-          for (const item of payment.order.items) {
+          for (const item of payment.order.tickets.length ? payment.order.items : []) {
             await tx.$executeRaw`
               UPDATE "TicketLot"
               SET "soldQuantity" = GREATEST("soldQuantity" - ${item.quantity}, 0)
@@ -1721,7 +1773,7 @@ export async function handlePaymentWebhook(payload: WebhookPayload) {
 
         if (payment.order.status === OrderStatus.PENDING_PAYMENT || payment.order.status === OrderStatus.EXPIRED) {
           for (const item of payment.order.items) {
-            if (payment.order.status === OrderStatus.PENDING_PAYMENT) {
+            if (payment.order.status === OrderStatus.PENDING_PAYMENT && item.inventoryReserved !== false) {
               await tx.$executeRaw`
                 UPDATE "TicketLot"
                 SET "reservedQuantity" = GREATEST("reservedQuantity" - ${item.quantity}, 0)
@@ -1770,7 +1822,9 @@ export async function handlePaymentWebhook(payload: WebhookPayload) {
   await sendTicketsEmailSafely(result.orderId, result.email);
 
   try {
-    await trackMetaPurchaseForPaidOrder(result.orderId);
+    if (!result.payment.failureReason?.startsWith("PAID_")) {
+      await trackMetaPurchaseForPaidOrder(result.orderId);
+    }
   } catch (error) {
     console.error("[meta-capi] Falha ao enviar Purchase", {
       orderId: result.orderId,

@@ -29,6 +29,10 @@ async function closeUnpaidPix(asaas: ReturnType<typeof getAsaasProvider>, charge
   return true;
 }
 
+function isUnpaidCardCharge(charge: AsaasPaymentStatusResponse) {
+  return charge.billingType === "CREDIT_CARD" && ["PENDING", "OVERDUE"].includes(charge.status?.toUpperCase() || "");
+}
+
 /** A failed provider call must leave the reservation in place, never release it. */
 export async function paymentAllowsOrderExpiration(order: ExpiringOrder, now: Date): Promise<boolean> {
   if (!order.payment || order.payment.status === PaymentStatus.APPROVED) return false;
@@ -47,8 +51,10 @@ export async function paymentAllowsOrderExpiration(order: ExpiringOrder, now: Da
   if (externalId) {
     const asaas = getAsaasProvider(organization);
     const remote = await asaas.getPayment(externalId);
-    // Only a standalone unpaid Pix may be removed automatically. Card charges
-    // and installments can still be processing after the local deadline.
+    // On TCR, an unpaid card charge does not keep inventory indefinitely. The
+    // provider charge remains traceable; a later approval is paid but reviewed
+    // without issuing tickets or consuming an already released reservation.
+    if (organization?.slug === "tcr-ingressos" && isUnpaidCardCharge(remote)) return true;
     return closeUnpaidPix(asaas, { ...remote, id: externalId });
   }
 
@@ -60,8 +66,11 @@ export async function paymentAllowsOrderExpiration(order: ExpiringOrder, now: Da
     const charges = await asaas.findPaymentsByOrderCode(order.code);
     // Several charges may be one card installment plan or an ambiguous
     // duplicate payment. Neither can be automatically released.
-    if (charges.length > 1) return charges.every(isClosedAsaasCharge);
-    if (charges.length === 1) return closeUnpaidPix(asaas, charges[0]);
+    if (charges.length > 1) return charges.every(charge =>
+      isClosedAsaasCharge(charge) || (organization?.slug === "tcr-ingressos" && isUnpaidCardCharge(charge)));
+    if (charges.length === 1) return organization?.slug === "tcr-ingressos" && isUnpaidCardCharge(charges[0])
+      ? true
+      : closeUnpaidPix(asaas, charges[0]);
     return true;
   }
 

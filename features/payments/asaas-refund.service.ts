@@ -187,7 +187,9 @@ export async function applyVerifiedAsaasRefund(
           const open =
             order.event.status === "PUBLISHED" &&
             order.event.startsAt > new Date();
-          const holdReason = hasUsed
+          const holdReason = !order.tickets.length && !already
+            ? "PAID_UNFULFILLED_STOCK_HELD"
+            : hasUsed
             ? "USED_TICKET_STOCK_HELD"
             : hasCanceled && !already
               ? "PREVIOUSLY_CANCELED_TICKET_STOCK_HELD"

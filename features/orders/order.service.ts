@@ -22,6 +22,7 @@ import { sendCartAbandonmentWhatsApp } from "@/features/whatsapp/whatsapp.servic
 import { isValidCpf, onlyDocumentDigits } from "@/lib/document-validation";
 import type { CheckoutOrderInput } from "./order.schema";
 import { paymentAllowsOrderExpiration } from "./order-expiration-payment-guard";
+import { effectiveOrderReservationMinutes, isUnreservedClosedCamarote } from "./order-reservation-policy";
 import { effectiveLotMaxPerOrder, validateSorocabaOrderQuantity } from "./sorocaba-quantity-limit";
 
 const FALLBACK_ORDER_RESERVATION_MINUTES = 120;
@@ -303,6 +304,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
         cardInterestStartsAtInstallment: number;
         hasHotel: boolean;
         admissionsPerUnit: number;
+        inventoryReserved: boolean;
         totalInCents: number;
       }> = [];
       const hotelGuestsToCreate: Array<{
@@ -364,6 +366,11 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
         }
 
         let lotOption: { id: string; label: string } | null = null;
+        const unreservedClosedCamarote = isUnreservedClosedCamarote(event.organization?.slug, lot.name, lot.admissionsPerUnit);
+
+        if (unreservedClosedCamarote && (selectedItems.length !== 1 || item.quantity !== 1 || selectedSeatIds.length)) {
+          throw new Error("Compre um camarote fechado por pedido, sem outros ingressos.");
+        }
 
         if (lot.hasTypeOptions) {
           if (item.quantity !== 1) {
@@ -374,7 +381,13 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
             throw new Error(`Selecione um tipo disponível para ${lot.name}.`);
           }
 
-          lotOption = await reserveTicketLotOption(tx, lot.id, item.lotOptionId, lot.name);
+          lotOption = unreservedClosedCamarote
+            ? await tx.ticketLotOption.findFirst({
+                where: { id: item.lotOptionId, lotId: lot.id, status: "ACTIVE", soldQuantity: 0, reservedQuantity: 0 },
+                select: { id: true, label: true }
+              })
+            : await reserveTicketLotOption(tx, lot.id, item.lotOptionId, lot.name);
+          if (!lotOption) throw new Error("Este camarote já foi vendido. Escolha outro.");
         } else if (item.lotOptionId) {
           throw new Error(`O ingresso ${lot.name} nao possui tipos/camarotes configurados.`);
         }
@@ -389,14 +402,18 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
           throw new Error(`As vendas de ${lot.name} ja encerraram.`);
         }
 
-        const reservedRows = await tx.$executeRaw`
-          UPDATE "TicketLot"
-          SET "reservedQuantity" = "reservedQuantity" + ${item.quantity}
-          WHERE "id" = ${lot.id}
-            AND "eventId" = ${event.id}
-            AND "status" = 'ACTIVE'
-            AND ("totalQuantity" - "soldQuantity" - "reservedQuantity") >= ${item.quantity}
-        `;
+        const reservedRows = unreservedClosedCamarote
+          ? await tx.ticketLot.count({
+              where: { id: lot.id, eventId: event.id, status: "ACTIVE", totalQuantity: { gt: lot.soldQuantity + lot.reservedQuantity } }
+            })
+          : await tx.$executeRaw`
+              UPDATE "TicketLot"
+              SET "reservedQuantity" = "reservedQuantity" + ${item.quantity}
+              WHERE "id" = ${lot.id}
+                AND "eventId" = ${event.id}
+                AND "status" = 'ACTIVE'
+                AND ("totalQuantity" - "soldQuantity" - "reservedQuantity") >= ${item.quantity}
+            `;
 
         if (reservedRows !== 1) {
           throw new Error(`Ingressos insuficientes para ${lot.name}.`);
@@ -427,6 +444,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
           cardInterestStartsAtInstallment: lot.cardInterestStartsAtInstallment,
           hasHotel: lot.hasHotel,
           admissionsPerUnit: Math.max(lot.admissionsPerUnit, 1),
+          inventoryReserved: !unreservedClosedCamarote,
           totalInCents: lot.priceInCents * item.quantity
         });
 
@@ -520,7 +538,8 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
         0
       );
       const totalInCents = roundedTotalInCents;
-      const expiresAt = new Date(Date.now() + reservationMinutes * 60 * 1000);
+      const effectiveReservationMinutes = effectiveOrderReservationMinutes(event.organization?.slug, reservationMinutes);
+      const expiresAt = new Date(Date.now() + effectiveReservationMinutes * 60 * 1000);
 
       const order = await tx.order.create({
         data: {
@@ -559,6 +578,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
               lotOptionId: item.lotOptionId || null,
               quantity: item.quantity,
               admissionsPerUnit: item.admissionsPerUnit,
+              inventoryReserved: item.inventoryReserved,
               unitPriceInCents: item.unitPriceInCents,
               serviceFeeBps: item.serviceFeeBps,
               serviceFeeInCents: item.serviceFeeInCents,
@@ -764,6 +784,7 @@ export async function expirePendingOrders(options?: {
         let released = 0;
 
         for (const item of order.items) {
+          if (item.inventoryReserved === false) continue;
           await tx.$executeRaw`
             UPDATE "TicketLot"
             SET "reservedQuantity" = GREATEST("reservedQuantity" - ${item.quantity}, 0)
@@ -1074,6 +1095,7 @@ export async function expirePendingOrderByCode(code: string, organizationId?: st
       let releasedQuantity = 0;
 
       for (const item of order.items) {
+        if (item.inventoryReserved === false) continue;
         await tx.$executeRaw`
           UPDATE "TicketLot"
           SET "reservedQuantity" = GREATEST("reservedQuantity" - ${item.quantity}, 0)
@@ -1182,6 +1204,7 @@ export async function cancelPendingOrderByCode(
 
       if (order.status === OrderStatus.PENDING_PAYMENT) {
         for (const item of order.items) {
+          if (item.inventoryReserved === false) continue;
           await tx.$executeRaw`
             UPDATE "TicketLot"
             SET "reservedQuantity" = GREATEST("reservedQuantity" - ${item.quantity}, 0)

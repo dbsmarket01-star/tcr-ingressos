@@ -233,10 +233,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               type="number"
               min="15"
               max="1440"
-              defaultValue={companySettings.orderReservationMinutes}
+              defaultValue={organizationContext.organization.slug === "tcr-ingressos" ? 1440 : companySettings.orderReservationMinutes}
+              readOnly={organizationContext.organization.slug === "tcr-ingressos"}
               required
             />
-            <small>Uso interno. Define por quanto tempo o pedido segura estoque antes de expirar.</small>
+            <small>{organizationContext.organization.slug === "tcr-ingressos" ? "Pedidos comuns: 24 horas. Camarotes fechados não reservam estoque antes do pagamento." : "Uso interno. Define por quanto tempo o pedido segura estoque antes de expirar."}</small>
           </label>
           <label className="field">
             <span>Cartão pendente (minutos)</span>

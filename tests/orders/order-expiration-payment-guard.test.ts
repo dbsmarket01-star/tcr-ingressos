@@ -26,7 +26,7 @@ it("removes an unpaid standalone Pix before releasing its seat", async () => {
   expect(asaas.deletePayment).toHaveBeenCalledWith("pay_test");
 });
 
-it.each(["CONFIRMED", "RECEIVED", "REFUNDED", "OVERDUE"]) (
+it.each(["CONFIRMED", "RECEIVED", "REFUNDED"]) (
   "holds a charge with uncertain or completed status %s",
   async (status) => {
     asaas.getPayment.mockResolvedValue({ status, billingType: "CREDIT_CARD" });
@@ -41,10 +41,15 @@ it("holds a Pix if provider deletion fails", async () => {
   await expect(paymentAllowsOrderExpiration(order, now)).rejects.toThrow("Already paid");
 });
 
-it("does not delete a card installment", async () => {
+it("releases an unpaid TCR card installment after the local deadline without deleting the provider charge", async () => {
   asaas.getPayment.mockResolvedValue({ status: "PENDING", billingType: "CREDIT_CARD", installmentCount: 4 });
-  expect(await paymentAllowsOrderExpiration(order, now)).toBe(false);
+  expect(await paymentAllowsOrderExpiration(order, now)).toBe(true);
   expect(asaas.deletePayment).not.toHaveBeenCalled();
+});
+
+it("still holds a confirmed card installment", async () => {
+  asaas.getPayment.mockResolvedValue({ status: "CONFIRMED", billingType: "CREDIT_CARD", installmentCount: 4 });
+  expect(await paymentAllowsOrderExpiration(order, now)).toBe(false);
 });
 
 it("keeps an unlinked provider charge that is not a standalone Pix", async () => {

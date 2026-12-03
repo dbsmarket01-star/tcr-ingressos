@@ -42,6 +42,13 @@ const paymentStatusLabels: Record<string, string> = {
   REFUNDED: "Estornado"
 };
 
+function paidFulfillmentWarning(reason?: string | null) {
+  if (reason === "PAID_CAMAROTE_CONFLICT_REQUIRES_REVIEW") return "Pago sem ingresso: camarote já adquirido. Revisão manual necessária.";
+  if (reason === "PAID_AFTER_EVENT_REQUIRES_REVIEW") return "Pago sem ingresso: evento já realizado. Revisão manual necessária.";
+  if (reason === "PAID_AFTER_EXPIRY_REQUIRES_REVIEW") return "Pago sem ingresso: prazo do pedido encerrado. Revisão manual necessária.";
+  return null;
+}
+
 type OrderSearchParams = {
   eventActivity?: string;
   report?: string;
@@ -633,11 +640,13 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 {orders.map((order) => {
                   const breakdown = getOrderFinancialBreakdown(order);
                   const payment = paymentMethodLabel(order.payment);
+                  const fulfillmentWarning = paidFulfillmentWarning(order.payment?.failureReason);
                   const referenceDate = getOrderReferenceDate(order);
                   const admissions = breakdown.ticketLines.reduce((sum, item) => sum + item.admissions, 0);
                   return <details className="ordersMobileCard" key={order.id}>
                     <summary>
                       <span className="ordersMobileCardHeading"><strong>{order.customer.name}</strong><span className={`ordersStatusBadge ${orderStatusClasses[order.status] ?? "neutral"}`}>{orderStatusLabels[order.status] ?? order.status}</span></span>
+                      {fulfillmentWarning ? <span role="alert" className="ordersSourceBadge">{fulfillmentWarning}</span> : null}
                       {order.utmSource?.toLowerCase() === "whatsapp" && order.utmMedium?.toLowerCase() === "meta_ads" && order.utmTerm === "verified_meta_referral" ? <span className="ordersSourceBadge">WhatsApp · anúncio</span> : null}
                       <span className="ordersMobileEvent">{order.event.title}</span>
                       <span className="ordersMobileCardTotals"><span>{admissions} {pluralizeTicket(admissions)} · {payment.title}</span><strong>{formatCurrency(breakdown.ticketSubtotalInCents)}</strong></span>
@@ -673,6 +682,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 <tbody>
                   {orders.map((order) => {
                     const payment = paymentMethodLabel(order.payment);
+                    const fulfillmentWarning = paidFulfillmentWarning(order.payment?.failureReason);
                     const breakdown = getOrderFinancialBreakdown(order);
                     const referenceDate = getOrderReferenceDate(order);
 
@@ -680,6 +690,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                       <tr key={order.id}>
                         <td className="ordersCodeCell" data-label="Pedido">
                           <strong>{order.code}</strong>
+                          {fulfillmentWarning ? <span role="alert" className="ordersSourceBadge">{fulfillmentWarning}</span> : null}
                           {order.utmSource?.toLowerCase() === "whatsapp" && order.utmMedium?.toLowerCase() === "meta_ads" && order.utmTerm === "verified_meta_referral" ? <span className="ordersSourceBadge">WhatsApp · anúncio</span> : null}
                         </td>
                         <td className="ordersCustomerCell" data-label="Cliente">
