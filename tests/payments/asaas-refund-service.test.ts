@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
-  prisma: { $transaction: vi.fn(), payment: {findFirst:vi.fn(),updateMany:vi.fn()} },
+  prisma: { $transaction: vi.fn(), payment: {findFirst:vi.fn(),updateMany:vi.fn(),findMany:vi.fn()} },
   source: vi.fn(),
   ledger: vi.fn(),
   home: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock("@/features/finance/ledger/payment-ledger", () => ({
 vi.mock("@/features/hospitality/home-list.service", () => ({
   updateHomeListStatusForOrder: mocks.home,
 }));
-import { applyVerifiedAsaasRefund, reconcileAsaasRefund } from "@/features/payments/asaas-refund.service";
+import { applyVerifiedAsaasRefund, reconcileAsaasRefund, reconcileAsaasRefundBatch } from "@/features/payments/asaas-refund.service";
 let payment: any;
 let tx: any;
 const charge = {
@@ -262,4 +262,10 @@ it("advances the reconciliation cursor for a completed refund with unsafe local 
  expect(mocks.prisma.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({data:{refundLastCheckedAt:expect.any(Date),refundReconcileError:"LOCAL_STATE_REQUIRES_REVIEW"}}));
  expect(tx.ticket.updateMany).not.toHaveBeenCalled();
  expect(tx.ticketLot.updateMany).not.toHaveBeenCalled();
+});
+
+it("rotates scoped paid/refunded candidates and excludes a verified legacy account",async()=>{
+ mocks.prisma.payment.findMany.mockResolvedValue([]);
+ await reconcileAsaasRefundBatch("org");
+ expect(mocks.prisma.payment.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({order:{status:{in:["PAID","REFUNDED"]},event:{organizationId:"org"}},AND:[{OR:[{refundReconcileError:null},{refundReconcileError:{not:"LEGACY_PROVIDER_ACCOUNT_CONFIRMED"}}]}]}),orderBy:[{refundLastCheckedAt:{sort:"asc",nulls:"first"}},{id:"asc"}],take:10}));
 });

@@ -18,12 +18,15 @@ function reader(organization: PaymentOrganizationContext) {
     base.hostname !== "api.asaas.com"
   )
     throw Error("ASAAS_REFUND_PRODUCTION_ACCOUNT_REQUIRED");
+  const deadline = Date.now() + 35000;
   const get = async (path: string) => {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw Error("ASAAS_REFUND_READ_BUDGET_EXHAUSTED");
         const res = await fetch(`${config.apiUrl.replace(/\/$/, "")}${path}`, {
           method: "GET", cache: "no-store", redirect: "error",
-          signal: AbortSignal.timeout(20000),
+          signal: AbortSignal.timeout(Math.min(20000, remaining)),
           headers: { access_token: config.accessToken, "User-Agent": "TCRRefundReconciliation/1.0" },
         });
         if (!res.ok) throw Error(`ASAAS_REFUND_READ_FAILED:${res.status}`);

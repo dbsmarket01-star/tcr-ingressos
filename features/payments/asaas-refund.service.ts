@@ -457,7 +457,8 @@ export async function reconcileAsaasRefundBatch(
     where: {
       provider: "ASAAS",
       externalId: { not: null },
-      order: { event: { organizationId } },
+      order: { status: {in:["PAID","REFUNDED"]}, event: { organizationId } },
+      AND: [{OR:[{refundReconcileError:null},{refundReconcileError:{not:"LEGACY_PROVIDER_ACCOUNT_CONFIRMED"}}]}],
       ...(startedAt
         ? {
             OR: [
@@ -506,7 +507,8 @@ export async function reconcileAsaasRefundBatch(
         where: {
           provider: "ASAAS",
           externalId: { not: null },
-          order: { event: { organizationId } },
+          order: { status: {in:["PAID","REFUNDED"]}, event: { organizationId } },
+          AND: [{OR:[{refundReconcileError:null},{refundReconcileError:{not:"LEGACY_PROVIDER_ACCOUNT_CONFIRMED"}}]}],
           OR: [
             { refundLastCheckedAt: null },
             { refundLastCheckedAt: { lt: startedAt } },
