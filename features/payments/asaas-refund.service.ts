@@ -382,12 +382,19 @@ export async function reconcileAsaasRefund(
         payment: inspected.payment,
       };
     }
-    return await applyVerifiedAsaasRefund(
+    const outcome = await applyVerifiedAsaasRefund(
       paymentId,
       inspected.charges,
       inspected.payment.order.event.organizationId,
       period,
     );
+    if (!outcome.applied) {
+      await prisma.payment.updateMany({
+        where: { id: paymentId, order: { event: { organizationId: inspected.payment.order.event.organizationId } } },
+        data: { refundLastCheckedAt: new Date(), refundReconcileError: outcome.reason },
+      });
+    }
+    return outcome;
   } catch (error) {
     await prisma.payment.updateMany({
       where: {

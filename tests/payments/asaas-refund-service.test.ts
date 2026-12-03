@@ -1,9 +1,11 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
-  prisma: { $transaction: vi.fn() },
+  prisma: { $transaction: vi.fn(), payment: {findFirst:vi.fn(),updateMany:vi.fn()} },
+  source: vi.fn(),
   ledger: vi.fn(),
   home: vi.fn(),
 }));
+vi.mock("@/features/payments/asaas-refund-source", () => ({fetchAsaasRefundCharges:mocks.source}));
 vi.mock("@/lib/prisma", () => ({ prisma: mocks.prisma }));
 vi.mock("@/features/finance/ledger/payment-ledger", () => ({
   recordOrderFinancialState: mocks.ledger,
@@ -11,7 +13,7 @@ vi.mock("@/features/finance/ledger/payment-ledger", () => ({
 vi.mock("@/features/hospitality/home-list.service", () => ({
   updateHomeListStatusForOrder: mocks.home,
 }));
-import { applyVerifiedAsaasRefund } from "@/features/payments/asaas-refund.service";
+import { applyVerifiedAsaasRefund, reconcileAsaasRefund } from "@/features/payments/asaas-refund.service";
 let payment: any;
 let tx: any;
 const charge = {
@@ -249,4 +251,15 @@ describe("confirmed refund transitions", () => {
     expect(audit.before.items[0].soldQuantity).toBe(1);
     expect(audit.before.tickets[0].status).toBe("ACTIVE");
   });
+});
+
+it("advances the reconciliation cursor for a completed refund with unsafe local state",async()=>{
+ payment.order.status="CANCELED";
+ mocks.prisma.payment.findFirst.mockResolvedValue(payment);
+ mocks.source.mockResolvedValue([charge]);
+ const result=await reconcileAsaasRefund("payment","org");
+ expect(result.reason).toBe("LOCAL_STATE_REQUIRES_REVIEW");
+ expect(mocks.prisma.payment.updateMany).toHaveBeenCalledWith(expect.objectContaining({data:{refundLastCheckedAt:expect.any(Date),refundReconcileError:"LOCAL_STATE_REQUIRES_REVIEW"}}));
+ expect(tx.ticket.updateMany).not.toHaveBeenCalled();
+ expect(tx.ticketLot.updateMany).not.toHaveBeenCalled();
 });
