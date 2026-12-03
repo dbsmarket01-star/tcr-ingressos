@@ -1,14 +1,15 @@
 import { type Tx, appendEntry, incident, lockAccount } from "./store";
 import { dayKey, proportionalRefund, type EntryKind } from "./rules";
 
-function refundDate(raw: unknown): string | null {
+function refundDate(raw: unknown, requireEffective = false): string | null {
   const root = raw as {
     payment?: { refunds?: Array<{ dateCreated?: string; effectiveDate?: string; status?: string }> };
     refunds?: Array<{ dateCreated?: string; effectiveDate?: string; status?: string }>;
   } | null;
-  const dates = (root?.payment?.refunds ?? root?.refunds ?? [])
-    .filter((x) => x.status === "DONE")
-    .map((x) => (x.effectiveDate ?? x.dateCreated)?.slice(0, 10))
+  const completed = (root?.payment?.refunds ?? root?.refunds ?? []).filter(x=>x.status === "DONE");
+  if (requireEffective && completed.some(x=>!x.effectiveDate)) return null;
+  const dates = completed
+    .map((x) => (requireEffective ? x.effectiveDate : (x.effectiveDate ?? x.dateCreated))?.slice(0, 10))
     .filter((x): x is string => Boolean(x && /^\d{4}-\d{2}-\d{2}$/.test(x)));
   return dates.length && new Set(dates).size === 1 ? dates[0] : null;
 }
@@ -25,7 +26,8 @@ export async function recordOrderFinancialState(tx: Tx, orderId: string) {
   });
   if (!config) return; // Explicit audited onboarding; never guess historical opening balances.
   await lockAccount(tx, organizationId);
-  if (dayKey(order.paidAt) < config.startsOn.toISOString().slice(0, 10)) return;
+  const startsOn = config.startsOn.toISOString().slice(0, 10);
+  const saleBeforeOpening = dayKey(order.paidAt) < startsOn;
   const principal =
     order.totalInCents - order.serviceFeeInCents - order.cardInterestInCents;
   if (principal < 0 || order.refundedInCents > order.totalInCents) {
@@ -46,7 +48,7 @@ export async function recordOrderFinancialState(tx: Tx, orderId: string) {
     metadata: { orderCode: order.code },
   };
   const saleDate = dayKey(order.paidAt);
-  for (const [type, amount] of [
+  if (!saleBeforeOpening) for (const [type, amount] of [
     ["SALE_PRINCIPAL", principal],
     ["SERVICE_FEE", order.serviceFeeInCents],
     ["CARD_INTEREST", order.cardInterestInCents],
@@ -64,6 +66,11 @@ export async function recordOrderFinancialState(tx: Tx, orderId: string) {
       });
   }
   if (!order.refundedInCents) return;
+  const effectiveDate = refundDate(order.payment.rawPayload, saleBeforeOpening);
+  if (saleBeforeOpening && (!effectiveDate || effectiveDate < startsOn)) {
+    await incident(tx, organizationId, `preopening-refund-date:${order.id}:${order.refundedInCents}`, "PREOPENING_REFUND_DATE_REQUIRES_REVIEW", new Date(), {orderId,refundedInCents:order.refundedInCents,startsOn,reason:effectiveDate ? "REFUND_BEFORE_OPENING" : "EFFECTIVE_DATE_NOT_PROVEN"});
+    return;
+  }
   const allocated = proportionalRefund(
     order.totalInCents,
     order.serviceFeeInCents,
@@ -100,7 +107,6 @@ export async function recordOrderFinancialState(tx: Tx, orderId: string) {
     if (total > recorded) deltas.push([type, total - recorded]);
   }
   if (!deltas.length) return;
-  const effectiveDate = refundDate(order.payment.rawPayload);
   // Ambiguous/missing dates are observations, not proven settlement dates.
   const observedDate = effectiveDate ?? dayKey(new Date());
   if (!effectiveDate)
@@ -121,7 +127,7 @@ export async function recordOrderFinancialState(tx: Tx, orderId: string) {
       effectiveDate: observedDate,
       verified: Boolean(effectiveDate),
       evidence: effectiveDate
-        ? "Asaas refund DONE dateCreated"
+        ? (saleBeforeOpening ? "Asaas refund DONE effectiveDate; original sale predates audited opening" : "Asaas refund DONE effectiveDate/dateCreated")
         : "Webhook observation only; effective date unresolved",
     });
 }

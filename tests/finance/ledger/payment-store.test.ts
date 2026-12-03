@@ -46,6 +46,7 @@ const tx = {
 beforeEach(() => {
   entries.clear();
   vi.clearAllMocks();
+  order.paidAt = new Date("2026-09-24T15:00:00Z");
   order.refundedInCents = 0;
   order.payment.rawPayload = null;
 });
@@ -141,4 +142,17 @@ describe("payment ledger transaction and source idempotency", () => {
     ).toBe(true);
     expect(tx.financialIncident.upsert).toHaveBeenCalled();
   });
+});
+
+it("records only a proven post-opening refund for a pre-opening sale, once",async()=>{
+ order.paidAt=new Date("2026-08-20T12:00:00Z");order.refundedInCents=12000;
+ order.payment.rawPayload={refunds:[{status:"DONE",dateCreated:"2026-11-30",effectiveDate:"2026-12-01"}]};
+ await recordOrderFinancialState(tx as unknown as Tx,"order");await recordOrderFinancialState(tx as unknown as Tx,"order");
+ expect([...entries.values()].map(e=>e.type).sort()).toEqual(["REFUND_FEE","REFUND_INTEREST","REFUND_PRINCIPAL"]);
+ expect([...entries.values()].reduce((n,e)=>n+e.amountInCents,BigInt(0))).toBe(BigInt(12000));
+});
+it.each([{dateCreated:"2026-12-01"},{effectiveDate:"2026-08-30"}])("holds pre-opening refunds without a proven in-range effective date",async dates=>{
+ order.paidAt=new Date("2026-08-20T12:00:00Z");order.refundedInCents=12000;order.payment.rawPayload={refunds:[{status:"DONE",...dates}]};
+ await recordOrderFinancialState(tx as unknown as Tx,"order");
+ expect(entries.size).toBe(0);expect(tx.financialIncident.upsert).toHaveBeenCalled();
 });
