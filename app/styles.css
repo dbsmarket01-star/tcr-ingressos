@@ -7526,6 +7526,13 @@ img.brandLogo[src*="elo-conference-wordmark-white"] {
   color: #5c6b7a;
 }
 
+.eventOverviewKpiCard.is-ticket-sales small {
+  border-top: 1px solid #d8e1e8;
+  font-size: 11px;
+  line-height: 1.35;
+  padding-top: 7px;
+}
+
 .eventOverviewSignalCard {
   align-items: center;
   display: grid;

@@ -525,7 +525,7 @@ export default async function EventManagementPage({ params, searchParams }: Even
     {
       label: "Venda de ingressos",
       value: formatCurrency(ticketSalesInCents),
-      note: "Somente ingressos",
+      note: "Já descontados os estornos reconhecidos pelo sistema",
       icon: "ticket" as const,
       tone: "ticket-sales" as const
     },
