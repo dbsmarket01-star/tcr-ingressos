@@ -7453,6 +7453,11 @@ img.brandLogo[src*="elo-conference-wordmark-white"] {
   background: linear-gradient(135deg, rgba(var(--brand-rgb), 0.08), rgba(255, 255, 255, 0.98) 46%);
 }
 
+.eventOverviewKpiCard.is-refund {
+  --event-kpi-accent: #bf4b53;
+  background: linear-gradient(135deg, #fff1f2, #fff 55%);
+}
+
 .eventOverviewKpiCard.is-ticket-sales,
 .eventOverviewKpiCard.is-average,
 .eventOverviewKpiCard.is-inventory,
@@ -7531,6 +7536,27 @@ img.brandLogo[src*="elo-conference-wordmark-white"] {
   font-size: 11px;
   line-height: 1.35;
   padding-top: 7px;
+}
+
+.eventOverviewRefundBreakdown {
+  border-top: 1px solid #f1cbd0;
+  display: grid;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.eventOverviewRefundBreakdown span {
+  color: #5c6b7a;
+  display: flex;
+  font-size: 11px;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.eventOverviewRefundBreakdown b {
+  color: #79333a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .eventOverviewSignalCard {

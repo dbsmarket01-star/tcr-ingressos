@@ -507,7 +507,7 @@ export default async function EventManagementPage({ params, searchParams }: Even
   const quickStats = [
     {label:"Faturamento bruto",value:formatCurrency(refunds.grossInCents),note:"Antes dos estornos",icon:"money" as const,tone:"revenue" as const},
     {label:"Compras estornadas",value:String(refunds.refundedOrders),note:"Histórico preservado",icon:"ticket" as const,tone:"orders" as const},
-    {label:"Valor estornado",value:formatCurrency(refunds.refundedInCents),note:"Estornos confirmados",icon:"money" as const,tone:"revenue" as const},
+    {label:"Valor estornado",value:formatCurrency(refunds.refundedInCents),note:"Estornos reconhecidos pelo sistema",icon:"money" as const,tone:"refund" as const},
     {
       label: "Ingressos pagos / capacidade",
       value: `${soldTickets} / ${capacity.total}`,
@@ -658,6 +658,13 @@ export default async function EventManagementPage({ params, searchParams }: Even
                 <span className="eventOverviewKpiLabel">{item.label}</span>
                 <strong>{item.value}</strong>
                 <small>{item.note}</small>
+                {item.tone === "refund" ? (
+                  <div className="eventOverviewRefundBreakdown" aria-label="Composição do valor estornado">
+                    <span>Ingressos <b>{formatCurrency(refunds.refundedTicketSalesInCents)}</b></span>
+                    <span>Taxa de bilheteria <b>{formatCurrency(refunds.refundedServiceFeesInCents)}</b></span>
+                    <span>Juros do cartão <b>{formatCurrency(refunds.refundedCardInterestInCents)}</b></span>
+                  </div>
+                ) : null}
               </div>
             </article>
           ))}
