@@ -374,14 +374,14 @@ function paymentMethodLabel(payment?: {
   if (billingType === "PIX" || payment.pixQrCodePayload) {
     return {
       title: "Pix",
-      detail: payment.status === "APPROVED" ? "Aprovado" : "Aguardando"
+      detail: paymentStatusLabels[payment.status] ?? payment.status
     };
   }
 
   if (billingType === "BOLETO") {
     return {
       title: "Boleto",
-      detail: payment.status === "APPROVED" ? "Aprovado" : "Não pago"
+      detail: paymentStatusLabels[payment.status] ?? payment.status
     };
   }
 
@@ -463,7 +463,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
             <div>
               <span>{isRefundReport ? "Estornados" : "Pagos"}</span>
               <strong>{isRefundReport ? summary.refundedOrders : summary.paidOrders}</strong>
-              <small>Pagamento confirmado</small>
+              <small>{isRefundReport ? "Estorno confirmado" : "Pagamento confirmado"}</small>
             </div>
           </article>
           <article className="ordersSummaryCard">
