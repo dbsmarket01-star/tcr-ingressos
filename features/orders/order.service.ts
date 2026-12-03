@@ -539,7 +539,12 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
       );
       const totalInCents = roundedTotalInCents;
       const effectiveReservationMinutes = effectiveOrderReservationMinutes(event.organization?.slug, reservationMinutes);
-      const expiresAt = new Date(Date.now() + effectiveReservationMinutes * 60 * 1000);
+      // Closed camarotes hold no inventory while unpaid. Their existing Asaas
+      // charge may still be paid later; the first confirmed payment wins until
+      // the event closes or the specific camarote is sold.
+      const expiresAt = orderItems.every((item) => item.inventoryReserved === false)
+        ? null
+        : new Date(Date.now() + effectiveReservationMinutes * 60 * 1000);
 
       const order = await tx.order.create({
         data: {
@@ -646,7 +651,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
           orderItemId,
           lotId: item.lotId,
           seatIds: item.seatIds,
-          expiresAt
+          expiresAt: expiresAt ?? new Date(Date.now() + effectiveReservationMinutes * 60 * 1000)
         });
       }
 

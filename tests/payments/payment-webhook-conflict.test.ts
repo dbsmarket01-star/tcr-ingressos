@@ -107,7 +107,7 @@ describe("payment webhook conflict handling", () => {
         eventId: "event_future",
         couponId: null,
         status: "PENDING_PAYMENT",
-        expiresAt: new Date(Date.now() + 60_000),
+        expiresAt: new Date(Date.now() - 60_000),
         ticketsEmailSentAt: null,
         ticketsEmailStatus: null,
         customer: { email: "buyer@example.com", name: "Buyer" },
