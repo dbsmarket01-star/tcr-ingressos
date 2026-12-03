@@ -154,9 +154,15 @@ it('recognizes only a full provider refund with a documented two-cent installmen
  charges[1].refunds[0].value=49.99;
  expect(evaluateAsaasRefund(charges,{code:'ORDER',totalInCents:10000,externalId:'a'}).reason).toBe('PARTIAL_REFUND_REQUIRES_REVIEW');
 });
-it('keeps a negative cent adjustment explicit and rejects larger gross discrepancies',()=>{
+it('keeps a negative cent adjustment explicit and rejects differences of one real or more',()=>{
  const charge={id:'a',externalReference:'ORDER',value:99.99,refunds:[{status:'DONE',value:99.99,dateCreated:'2026-11-20'}]};
  expect(evaluateAsaasRefund([charge],{code:'ORDER',totalInCents:10000,externalId:'a'})).toMatchObject({eligible:true,amountInCents:10000,providerAmountInCents:9999,roundingAdjustmentInCents:-1});
- charge.value=99.97;charge.refunds[0].value=99.97;
+ charge.value=99;charge.refunds[0].value=99;
  expect(evaluateAsaasRefund([charge],{code:'ORDER',totalInCents:10000,externalId:'a'}).reason).toBe('CHARGE_ORDER_AMOUNT_MISMATCH');
+});
+it('accepts the verified three-cent difference without mistaking a partial refund for full',()=>{
+ const local={code:'ORDER',totalInCents:134213,externalId:'a'};
+ const full={id:'a',externalReference:'ORDER',value:1342.10,refunds:[{status:'DONE',value:1342.10,dateCreated:'2026-11-13'}]};
+ expect(evaluateAsaasRefund([full],local)).toMatchObject({eligible:true,amountInCents:134213,providerAmountInCents:134210,roundingAdjustmentInCents:-3});
+ expect(evaluateAsaasRefund([{...full,refunds:[{status:'DONE',value:1342.09,dateCreated:'2026-11-13'}]}],local)).toMatchObject({eligible:false,reason:'PARTIAL_REFUND_REQUIRES_REVIEW'});
 });

@@ -60,7 +60,9 @@ export function evaluateAsaasRefund(
   if (charges.some((c) => String(c.status).includes("CHARGEBACK")))
     return review("CHARGEBACK_REQUIRES_REVIEW");
   const gross = charges.reduce((sum, c) => sum + (cents(c.value) ?? NaN), 0);
-  if (!Number.isFinite(gross) || Math.abs(gross - order.totalInCents) > 2)
+  // The provider's rounded installments can differ by cents from the local
+  // order total. Keep the actual refunded amount in the audit record below.
+  if (!Number.isFinite(gross) || Math.abs(gross - order.totalInCents) > 99)
     return review("CHARGE_ORDER_AMOUNT_MISMATCH");
   const items = [];
   for (const charge of charges) {

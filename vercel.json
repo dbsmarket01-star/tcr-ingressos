@@ -22,7 +22,7 @@
     },
     {
       "path": "/api/maintenance/reconcile-refunds",
-      "schedule": "*/5 * * * *"
+      "schedule": "* * * * *"
     }
   ]
 }
