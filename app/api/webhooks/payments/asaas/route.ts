@@ -29,21 +29,14 @@ function isAsaasRefundOrChargeback(event?: string, status?: string) {
   const normalizedStatus = status?.trim().toUpperCase();
   const values = [normalizedEvent, normalizedStatus].filter(Boolean);
 
-  return values.some((value) =>
-    value === "REFUNDED" ||
-    value === "PAYMENT_REFUNDED" ||
-    value === "PAYMENT_RECEIVED_IN_CASH_UNDONE" ||
-    value === "PAYMENT_CHARGEBACK_REQUESTED" ||
-    value === "PAYMENT_CHARGEBACK_DISPUTE" ||
-    value === "CHARGEBACK_REQUESTED" ||
-    value === "CHARGEBACK_DISPUTE" ||
-    value === "CHARGEBACK"
-  );
+  return values.some((value) => value === "REFUNDED" || value === "PAYMENT_REFUNDED");
 }
 
 function mapAsaasStatus(event?: string, status?: string) {
   const normalizedEvent = event?.trim().toUpperCase();
   const normalizedStatus = status?.trim().toUpperCase();
+
+  if ([normalizedEvent, normalizedStatus].some(value => value?.includes("CHARGEBACK")) || normalizedEvent === "PAYMENT_RECEIVED_IN_CASH_UNDONE") return "PENDING" as const;
 
   if (normalizedEvent === "PAYMENT_PARTIALLY_REFUNDED") {
     return "PARTIALLY_REFUNDED" as const;

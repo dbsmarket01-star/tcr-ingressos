@@ -1,3 +1,5 @@
+import {getEventRefundSummary} from "@/features/events/event-refund-summary";
+import {allocateOrderAmountsAfterRefund} from "@/features/finance/order-refund-allocation";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -430,11 +432,12 @@ export default async function EventManagementPage({ params, searchParams }: Even
   const { eventId } = await params;
   await requireEventAccess(eventId);
   const query = searchParams ? await searchParams : {};
-  const [event, leadCaptureVisits, publicEventVisits, orderDemographics] = await Promise.all([
+  const [event, leadCaptureVisits, publicEventVisits, orderDemographics, refunds] = await Promise.all([
     getEventForManagement(eventId, admin.organizationId!, getAdminAllowedEventIds(admin)),
     countEventPageVisits(eventId, "LEAD_CAPTURE"),
     countEventPageVisits(eventId, "PUBLIC_EVENT"),
-    getEventOrderDemographics(eventId, admin.organizationId!, getAdminAllowedEventIds(admin))
+    getEventOrderDemographics(eventId, admin.organizationId!, getAdminAllowedEventIds(admin)),
+    getEventRefundSummary(eventId, admin.organizationId!, getAdminAllowedEventIds(admin))
   ]);
 
   if (!event) {
@@ -442,15 +445,16 @@ export default async function EventManagementPage({ params, searchParams }: Even
   }
 
   const capacity = getEventCapacity(event);
-  const paidOrders = event.orders;
+  const paidOrders = event.orders.map(order=>{const net=allocateOrderAmountsAfterRefund(order);return {...order,...net,subtotalInCents:net.totalInCents-net.serviceFeeInCents-net.cardInterestInCents};});
   const leads = event.leads;
   const totalLeads = event._count.leads;
-  const soldTickets = capacity.sold;
+
   const revenueInCents = paidOrders.reduce((sum, order) => sum + order.totalInCents, 0);
   const ticketSalesInCents = paidOrders.reduce((sum, order) => sum + order.subtotalInCents, 0);
   const serviceFeesInCents = paidOrders.reduce((sum, order) => sum + order.serviceFeeInCents, 0);
   const cardInterestInCents = paidOrders.reduce((sum, order) => sum + order.cardInterestInCents, 0);
   const paidTicketQuantity = paidOrders.reduce((sum, order) => sum + getOrderTicketQuantity(order), 0);
+  const soldTickets = paidTicketQuantity;
   const activeLots = event.lots.filter((lot) => lot.status === "ACTIVE").length;
   const availableTickets = Math.max(capacity.total - capacity.sold - capacity.reserved, 0);
   const averageTicketInCents = paidTicketQuantity > 0 ? Math.round(ticketSalesInCents / paidTicketQuantity) : 0;
@@ -501,17 +505,20 @@ export default async function EventManagementPage({ params, searchParams }: Even
   const recentOrders = paidOrders.slice(0, 5);
   const progress = percentage(soldTickets, Math.max(capacity.total, 1));
   const quickStats = [
+    {label:"Faturamento bruto",value:formatCurrency(refunds.grossInCents),note:"Antes dos estornos",icon:"money" as const,tone:"revenue" as const},
+    {label:"Compras estornadas",value:String(refunds.refundedOrders),note:"Histórico preservado",icon:"ticket" as const,tone:"orders" as const},
+    {label:"Valor estornado",value:formatCurrency(refunds.refundedInCents),note:"Estornos confirmados",icon:"money" as const,tone:"revenue" as const},
     {
-      label: "Vendidos / total",
+      label: "Ingressos pagos / capacidade",
       value: `${soldTickets} / ${capacity.total}`,
-      note: `${progress.toFixed(2).replace(".", ",")}% vendido`,
+      note: `${progress.toFixed(2).replace(".", ",")}% pagos líquidos; estoque pode conter retenções`,
       icon: "ticket" as const,
       tone: "inventory" as const
     },
     {
-      label: "Faturamento pago",
+      label: "Faturamento líquido",
       value: formatCurrency(revenueInCents),
-      note: "Total pago pelo cliente",
+      note: "Após estornos confirmados",
       icon: "money" as const,
       tone: "revenue" as const
     },

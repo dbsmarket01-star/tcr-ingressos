@@ -1,3 +1,4 @@
+import {RefundSyncButton} from "@/components/admin/RefundSyncButton";
 import { OrdersEventFilter } from "@/components/admin/OrdersEventFilter";
 import Link from "next/link";
 import { OrdersDatePreset } from "@/components/admin/OrdersDatePreset";
@@ -5,6 +6,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { getAdminAllowedEventIds, requirePermission } from "@/features/auth/auth.service";
 import {
   getOrdersSummary,
+  getOrderReferenceDate,
   listAdminOrders,
   listOrderFilterEventsForOrganization
 } from "@/features/orders/order.admin.service";
@@ -416,7 +418,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
     left.localeCompare(right, "pt-BR")
   );
   const isPendingReport = params.status === "PENDING_PAYMENT";
-  const financialCopy = isPendingReport
+  const isRefundReport = params.status === "REFUNDED";
+  const financialCopy = isRefundReport ? {totalTitle:"Valor estornado",totalDetail:"Estornos confirmados no período",subtotalTitle:"Ingressos estornados",subtotalDetail:"Valor de ingressos devolvido",serviceFeeTitle:"Taxas estornadas",serviceFeeDetail:"Parcela de taxa devolvida",cardInterestTitle:"Juros estornados",cardInterestDetail:"Parcela de juros devolvida"} : isPendingReport
     ? {
         totalTitle: "Oportunidade total",
         totalDetail: "Valor potencial pendente",
@@ -444,6 +447,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       description="Gerencie pedidos gerados: pagos, pendentes, vencidos, cancelados ou estornados."
     >
       <section className="ordersDeskPage" aria-label="Gestão de pedidos">
+        {admin.role === "OWNER" && !allowedEventIds ? <RefundSyncButton /> : null}
+        {isRefundReport ? <p role="note">Período pela data do estorno registrada no Asaas (effectiveDate, com fallback para DONE/dateCreated), não pela data da compra. Estornos antigos sem essa informação usam a data de cancelamento registrada.</p> : null}
         <div className="ordersSummaryGrid">
           <article className="ordersSummaryCard">
             <span className="ordersMetricIcon ordersMetricIconTotal">▣</span>
@@ -456,8 +461,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
           <article className="ordersSummaryCard">
             <span className="ordersMetricIcon ordersMetricIconPaid">✓</span>
             <div>
-              <span>Pagos</span>
-              <strong>{summary.paidOrders}</strong>
+              <span>{isRefundReport ? "Estornados" : "Pagos"}</span>
+              <strong>{isRefundReport ? summary.refundedOrders : summary.paidOrders}</strong>
               <small>Pagamento confirmado</small>
             </div>
           </article>
@@ -628,7 +633,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 {orders.map((order) => {
                   const breakdown = getOrderFinancialBreakdown(order);
                   const payment = paymentMethodLabel(order.payment);
-                  const referenceDate = order.status === "PAID" && order.paidAt ? order.paidAt : order.createdAt;
+                  const referenceDate = getOrderReferenceDate(order);
                   const admissions = breakdown.ticketLines.reduce((sum, item) => sum + item.admissions, 0);
                   return <details className="ordersMobileCard" key={order.id}>
                     <summary>
@@ -669,7 +674,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                   {orders.map((order) => {
                     const payment = paymentMethodLabel(order.payment);
                     const breakdown = getOrderFinancialBreakdown(order);
-                    const referenceDate = order.status === "PAID" && order.paidAt ? order.paidAt : order.createdAt;
+                    const referenceDate = getOrderReferenceDate(order);
 
                     return (
                       <tr key={order.id}>

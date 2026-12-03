@@ -23,9 +23,12 @@ type OrderReferenceDate = {
   status: OrderStatus;
   paidAt: Date | null;
   createdAt: Date;
+  refundedAt?: Date | null;
+  canceledAt?: Date | null;
 };
 
 export function getOrderReferenceDate(order: OrderReferenceDate) {
+  if(order.status === OrderStatus.REFUNDED) return order.refundedAt ?? order.canceledAt ?? order.createdAt;
   return order.status === OrderStatus.PAID && order.paidAt ? order.paidAt : order.createdAt;
 }
 
@@ -80,6 +83,8 @@ function buildOrderDateWhere(
   }
 
   const dateRange = buildDateRangeWhere(startDate, endDate);
+
+  if(status === OrderStatus.REFUNDED) return {OR:[{refundedAt:dateRange},{refundedAt:null,canceledAt:dateRange}]};
 
   if (status === OrderStatus.PAID) {
     return {
@@ -322,10 +327,10 @@ export async function getOrdersSummary(
   const requestedStatus = parseStatus(filters.status);
   const summaryWhere: Prisma.OrderWhereInput =
     requestedStatus === OrderStatus.REFUNDED
-      ? { ...where, id: { in: [] } }
+      ? where
       : { ...where, status: requestedStatus ?? { not: OrderStatus.REFUNDED } };
   const financialWhere: Prisma.OrderWhereInput =
-    requestedStatus === OrderStatus.PENDING_PAYMENT
+    (requestedStatus === OrderStatus.PENDING_PAYMENT || requestedStatus === OrderStatus.REFUNDED)
       ? where
       : {
           ...where,
@@ -357,10 +362,10 @@ export async function getOrdersSummary(
   ]);
 
   const totals = financialOrders.reduce((sum, order) => {
-    const amounts = allocateOrderAmountsAfterRefund(order);
+    const amounts = requestedStatus === OrderStatus.REFUNDED ? allocateOrderAmountsAfterRefund({...order,refundedInCents:order.totalInCents-order.refundedInCents}) : allocateOrderAmountsAfterRefund(order);
     return {
       totalInCents: sum.totalInCents + amounts.totalInCents,
-      subtotalInCents: sum.subtotalInCents + amounts.subtotalInCents,
+      subtotalInCents: sum.subtotalInCents + amounts.totalInCents - amounts.serviceFeeInCents - amounts.cardInterestInCents,
       serviceFeeInCents: sum.serviceFeeInCents + amounts.serviceFeeInCents,
       cardInterestInCents: sum.cardInterestInCents + amounts.cardInterestInCents,
       discountInCents: sum.discountInCents + amounts.discountInCents,
@@ -380,6 +385,7 @@ export async function getOrdersSummary(
   return {
     totalOrders,
     paidOrders: countByStatus.PAID ?? 0,
+    refundedOrders: countByStatus.REFUNDED ?? 0,
     pendingOrders: countByStatus.PENDING_PAYMENT ?? 0,
     canceledOrders: (countByStatus.CANCELED ?? 0) + (countByStatus.EXPIRED ?? 0),
     totalInCents: totals.totalInCents,

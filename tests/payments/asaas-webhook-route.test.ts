@@ -88,7 +88,7 @@ describe("Asaas payment webhook route", () => {
     expect(syncAsaasPaymentByExternalIdMock).not.toHaveBeenCalled();
   });
 
-  it("maps Asaas chargeback events as refunded even when the payment still looks confirmed", async () => {
+  it("keeps chargeback requests out of completed refunds", async () => {
     findAsaasWebhookOrganizationMock.mockResolvedValue({
       id: "org_a2",
       slug: "a2-imergidos",
@@ -121,7 +121,7 @@ describe("Asaas payment webhook route", () => {
       expect.objectContaining({
         externalId: "pay_chargeback_a2",
         orderCode: "ING-CHARGEBACK",
-        status: "REFUNDED",
+        status: "PENDING",
         reason: "PAYMENT_CHARGEBACK_REQUESTED"
       })
     );

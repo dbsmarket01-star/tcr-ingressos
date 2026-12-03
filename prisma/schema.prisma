@@ -949,6 +949,7 @@ model Order {
   cardInterestInCents            Int                    @default(0)
   discountInCents                Int                    @default(0)
   refundedInCents                Int                    @default(0)
+  refundedAt                     DateTime?
   totalInCents                   Int
   currency                       String                 @default("BRL")
   buyerCity                      String?
@@ -1003,12 +1004,16 @@ model Order {
   @@index([eventId, churchName])
   @@index([buyerCity, buyerState])
   @@index([ticketsEmailProviderId])
+  @@index([refundedAt])
 }
 
 model PaymentRefund {
   id                String   @id @default(cuid())
   orderId           String
   externalPaymentId String
+  refundedAt        DateTime?
+  refundDateSource  String?
+  reconciliation    Json?
   amountInCents     Int
   rawPayload        Json?
   createdAt         DateTime @default(now())
@@ -1171,6 +1176,8 @@ model HomeListEntry {
 
 model Payment {
   financialLedgerEntries FinancialLedgerEntry[]
+  refundLastCheckedAt    DateTime?
+  refundReconcileError   String?
   id                     String                 @id @default(cuid())
   orderId                String                 @unique
   provider               PaymentProvider        @default(SIMULATED)
@@ -1194,6 +1201,7 @@ model Payment {
   @@index([externalId])
   @@index([status])
   @@index([status, updatedAt])
+  @@index([provider, refundLastCheckedAt])
 }
 
 model Ticket {
@@ -1338,12 +1346,13 @@ model OrderSeat {
   seatId       String
   priceInCents Int
   createdAt    DateTime @default(now())
+  releasedAt   DateTime?
 
   order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
   seat      Seat      @relation(fields: [seatId], references: [id], onDelete: Restrict)
 
-  @@unique([seatId])
+  @@index([seatId])
   @@index([orderId])
   @@index([orderItemId])
 }

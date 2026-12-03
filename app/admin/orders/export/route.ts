@@ -1,3 +1,4 @@
+import {allocateOrderAmountsAfterRefund} from "@/features/finance/order-refund-allocation";
 import { getOrdersSectorReport } from "@/features/reports/orders-sector-report.service";
 import { buildEventSectorPdf } from "@/features/reports/event-sector-report-pdf";
 import { NextResponse } from "next/server";
@@ -128,7 +129,7 @@ function buildEventRows(orders: OrderExportRow[]) {
 
     existing.orderCount += 1;
     existing.ticketCount += getTicketCount(order);
-    existing.ticketValueInCents += order.subtotalInCents;
+    existing.ticketValueInCents += order.totalInCents-order.serviceFeeInCents-order.cardInterestInCents;
     existing.serviceFeeInCents += order.serviceFeeInCents;
     existing.cardInterestInCents += order.cardInterestInCents;
     existing.paidTotalInCents += order.totalInCents;
@@ -443,7 +444,7 @@ export async function GET(request: Request) {
   const admin = await requirePermission("ORDERS");
   const url = new URL(request.url);
   const filters = getFiltersFromUrl(url);
-  if (url.searchParams.get("report") === "sectors") {
+  if (url.searchParams.get("report") === "sectors" && filters.status !== "REFUNDED") {
     const report = await getOrdersSectorReport(filters, admin.organizationId, getAdminAllowedEventIds(admin));
     const pdf = buildEventSectorPdf({
       grouping: "category", event: { title: "Vendas por evento e categoria no período" }, rows: [], ...report,
@@ -465,7 +466,8 @@ export async function GET(request: Request) {
   const orders = await listOrdersForCsvExport(filters, admin.organizationId, getAdminAllowedEventIds(admin));
   const reportOrders = filters.status === "PENDING_PAYMENT"
     ? orders.filter((order) => order.status === "PENDING_PAYMENT")
-    : orders.filter((order) => order.status === "PAID" && order.payment?.status !== "REFUNDED");
+    : filters.status === "REFUNDED" ? orders.filter(order=>order.status === "REFUNDED").map(order=>({...order,...allocateOrderAmountsAfterRefund({...order,refundedInCents:order.totalInCents-order.refundedInCents})}))
+    : orders.filter((order) => order.status === "PAID" && order.payment?.status !== "REFUNDED").map(order=>({...order,...allocateOrderAmountsAfterRefund(order)}));
   const eventRows = buildEventRows(reportOrders);
   const totals = buildTotals(eventRows);
   const paymentBreakdown = buildPaymentBreakdown(reportOrders);
@@ -509,9 +511,9 @@ export async function GET(request: Request) {
       cardInterestInCents: row.cardInterestInCents
     }))
   } as unknown as Parameters<typeof buildFinanceEventsPdf>[0];
-  const pdf = buildFinanceEventsPdf(report, admin.role === "SALES_VIEWER");
+  const pdf = buildFinanceEventsPdf(report, admin.role === "SALES_VIEWER", filters.status === "REFUNDED");
   const filenamePrefix =
-    filters.status === "PENDING_PAYMENT" ? "relatorio-oportunidades-pendentes" : "relatorio-pedidos-eventos";
+    filters.status === "REFUNDED" ? "relatorio-estornos-por-evento" : filters.status === "PENDING_PAYMENT" ? "relatorio-oportunidades-pendentes" : "relatorio-pedidos-eventos";
 
   return new NextResponse(pdf, {
     headers: {

@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
-    "test:payment-safety": "node ./node_modules/vitest/vitest.mjs run tests/payments/payment-fee-calculator.test.ts tests/payments/asaas-split-calculation.test.ts tests/payments/asaas-pix-provider.test.ts tests/payments/payment-organization-config.test.ts tests/payments/payment-pricing-guards.test.ts tests/pricing/public-price-rounding.test.ts",
+    "test:payment-safety": "node ./node_modules/vitest/vitest.mjs run tests/payments/payment-fee-calculator.test.ts tests/payments/asaas-split-calculation.test.ts tests/payments/asaas-pix-provider.test.ts tests/payments/payment-organization-config.test.ts tests/payments/payment-pricing-guards.test.ts tests/pricing/public-price-rounding.test.ts tests/payments/asaas-refund-policy.test.ts tests/payments/asaas-refund-service.test.ts tests/payments/asaas-refund-source.test.ts tests/payments/asaas-refund-migration.test.ts",
     "test:watch": "vitest",
     "db:generate": "node ./node_modules/prisma/build/index.js generate",
     "db:validate": "node ./node_modules/prisma/build/index.js validate",

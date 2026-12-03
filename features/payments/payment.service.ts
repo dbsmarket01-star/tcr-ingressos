@@ -1,3 +1,4 @@
+import { reconcileAsaasRefundByIdentity } from "./asaas-refund.service";
 import { recordOrderFinancialState } from "@/features/finance/ledger/payment-ledger";
 import { HomeListStatus, OrderStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -225,10 +226,7 @@ function mapAsaasPaymentStatus(status?: string) {
   const normalizedStatus = status?.trim().toUpperCase();
 
   if (
-    normalizedStatus === "REFUNDED" ||
-    normalizedStatus === "CHARGEBACK_REQUESTED" ||
-    normalizedStatus === "CHARGEBACK_DISPUTE" ||
-    normalizedStatus === "CHARGEBACK"
+    normalizedStatus === "REFUNDED"
   ) {
     return "REFUNDED" as const;
   }
@@ -1150,6 +1148,12 @@ export async function payOrderWithAsaasCreditCard(input: CreditCardFormInput & {
 }
 
 export async function handlePaymentWebhook(payload: WebhookPayload) {
+  // Never trust a refund webhook amount or a disputed chargeback as a completed refund.
+  // Re-read all installments from the organization's Asaas account before changing stock.
+  if (payload.status === "REFUNDED" || payload.status === "PARTIALLY_REFUNDED" || (Array.isArray(extractPaymentPayload(payload.rawPayload)?.refunds) && (extractPaymentPayload(payload.rawPayload)!.refunds as Array<{status?:string}>).some(refund => refund.status === "DONE"))) {
+    const linked = await prisma.payment.findFirst({where: payload.orderCode ? {order:{code:payload.orderCode}} : {externalId:payload.externalId}, select:{provider:true}});
+    if (linked?.provider === "ASAAS") return reconcileAsaasRefundByIdentity(payload.externalId, payload.orderCode);
+  }
   const result = await prisma.$transaction(
     async (tx) => {
       const outcome = await (async () => {

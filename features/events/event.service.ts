@@ -300,6 +300,9 @@ export async function getEventForManagement(
           subtotalInCents: true,
           serviceFeeInCents: true,
           cardInterestInCents: true,
+          refundedInCents: true,
+          discountInCents: true,
+          pixDiscountInCents: true,
           customer: {
             select: {
               name: true,

@@ -3,12 +3,12 @@ import { dayKey, proportionalRefund, type EntryKind } from "./rules";
 
 function refundDate(raw: unknown): string | null {
   const root = raw as {
-    payment?: { refunds?: Array<{ dateCreated?: string; status?: string }> };
-    refunds?: Array<{ dateCreated?: string; status?: string }>;
+    payment?: { refunds?: Array<{ dateCreated?: string; effectiveDate?: string; status?: string }> };
+    refunds?: Array<{ dateCreated?: string; effectiveDate?: string; status?: string }>;
   } | null;
   const dates = (root?.payment?.refunds ?? root?.refunds ?? [])
     .filter((x) => x.status === "DONE")
-    .map((x) => x.dateCreated?.slice(0, 10))
+    .map((x) => (x.effectiveDate ?? x.dateCreated)?.slice(0, 10))
     .filter((x): x is string => Boolean(x && /^\d{4}-\d{2}-\d{2}$/.test(x)));
   return dates.length && new Set(dates).size === 1 ? dates[0] : null;
 }
