@@ -6,7 +6,7 @@ vi.mock("@/features/payments/payment-organization-config", () => ({
   }),
 }));
 import { fetchAsaasRefundCharges } from "@/features/payments/asaas-refund-source";
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe("read-only refund source", () => {
   it("fetches the complete installment collection, not just the linked charge", async () => {
     const fetch = vi
@@ -64,4 +64,15 @@ describe("read-only refund source", () => {
     );
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+});
+
+it("retries a timed-out GET once and preserves the payment identity", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn().mockRejectedValueOnce(Object.assign(new Error("timeout"), { name: "TimeoutError" })).mockResolvedValueOnce({ok:true,json:async()=>({id:"p1"})});
+  vi.stubGlobal("fetch",fetch);
+  const request=fetchAsaasRefundCharges({id:"org"},"p1");
+  await vi.runAllTimersAsync();
+  expect(await request).toEqual([{id:"p1"}]);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[0][0]).toBe(fetch.mock.calls[1][0]);
 });

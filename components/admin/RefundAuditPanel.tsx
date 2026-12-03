@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   refundAuditOrders,
   refundAuditPage,
@@ -28,6 +28,7 @@ export function RefundAuditPanel() {
       Awaited<ReturnType<typeof synchronizeRefund>>[]
     >([]),
     [ready, setReady] = useState(false);
+  const checkpoint = useRef({ charges: [] as RefundCharge[], offset: 0, complete: false });
   async function preview() {
     setBusy(true);
     setReady(false);
@@ -35,16 +36,19 @@ export function RefundAuditPanel() {
     setApplied([]);
     try {
       const orders = await refundAuditOrders();
-      const charges: RefundCharge[] = [];
-      let offset = 0;
-      for (;;) {
+      const saved = checkpoint.current;
+      const charges = saved.charges;
+      let offset = saved.offset;
+      while (!saved.complete) {
         const page = await refundAuditPage(offset);
         charges.push(...page.data);
         setMessage(
           `${charges.length} cobranças consultadas no Asaas. Nenhum pedido alterado.`,
         );
-        if (!page.hasMore) break;
+        saved.complete = !page.hasMore;
         offset += 100;
+        saved.offset = offset;
+        if (saved.complete) break;
         await delay();
       }
       const indexed = new Map(charges.map((c) => [c.id, c]));
@@ -103,7 +107,7 @@ export function RefundAuditPanel() {
       );
     } catch {
       setMessage(
-        "Consulta interrompida. Nenhuma correção aplicada. Aguarde alguns minutos e repita; a API pode estar indisponível ou limitada.",
+        "Consulta interrompida. Nenhuma correção aplicada. Aguarde alguns minutos e consulte novamente nesta tela para retomar do ponto salvo; a API pode estar indisponível ou limitada.",
       );
     } finally {
       setBusy(false);
@@ -126,6 +130,7 @@ export function RefundAuditPanel() {
         `Conciliação concluída: ${done.filter((r) => r.applied).length} pedidos corrigidos. Confira as retenções de estoque e exceções no arquivo de auditoria.`,
       );
       setReady(false);
+      checkpoint.current = { charges: [], offset: 0, complete: false };
     } catch {
       setMessage(
         "Conciliação interrompida. Resultados já confirmados foram preservados. Baixe a auditoria e execute uma nova prévia para retomar.",

@@ -19,18 +19,23 @@ function reader(organization: PaymentOrganizationContext) {
   )
     throw Error("ASAAS_REFUND_PRODUCTION_ACCOUNT_REQUIRED");
   const get = async (path: string) => {
-    const res = await fetch(`${config.apiUrl.replace(/\/$/, "")}${path}`, {
-      method: "GET",
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        access_token: config.accessToken,
-        "User-Agent": "TCRRefundReconciliation/1.0",
-      },
-    });
-    if (!res.ok) throw Error(`ASAAS_REFUND_READ_FAILED:${res.status}`);
-    return res.json();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(`${config.apiUrl.replace(/\/$/, "")}${path}`, {
+          method: "GET", cache: "no-store", redirect: "error",
+          signal: AbortSignal.timeout(20000),
+          headers: { access_token: config.accessToken, "User-Agent": "TCRRefundReconciliation/1.0" },
+        });
+        if (!res.ok) throw Error(`ASAAS_REFUND_READ_FAILED:${res.status}`);
+        return await res.json();
+      } catch (error) {
+        const transient = error instanceof Error && (error.name === "TimeoutError" || /^ASAAS_REFUND_READ_FAILED:50[234]$/.test(error.message));
+        if (attempt > 0 || !transient) throw error;
+        // Only read operations are retried. Rate limits and authorization errors stop immediately.
+        await new Promise(resolve => setTimeout(resolve, 3000));
+      }
+    }
+    throw Error("ASAAS_REFUND_READ_FAILED");
   };
   return get;
 }
