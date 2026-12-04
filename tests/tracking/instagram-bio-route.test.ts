@@ -18,6 +18,16 @@ describe("Instagram bio shortcut", () => {
     expect(destination.searchParams.get("ref")).toBe("perfil");
   });
 
+  it("preserves campaign UTMs from an existing tracked click", () => {
+    const response = GET(new Request("https://www.tcringressos.com.br/bio?fbclid=teste456&utm_source=meta&utm_medium=paid&utm_campaign=campaign-1&utm_content=ad-2"));
+    const destination = new URL(response.headers.get("location")!);
+    expect(destination.searchParams.get("fbclid")).toBe("teste456");
+    expect(destination.searchParams.get("utm_source")).toBe("meta");
+    expect(destination.searchParams.get("utm_medium")).toBe("paid");
+    expect(destination.searchParams.get("utm_campaign")).toBe("campaign-1");
+    expect(destination.searchParams.get("utm_content")).toBe("ad-2");
+  });
+
   it("attributes the A2 general bio link to A2 without changing the TCR link", () => {
     const response = GET(new Request("https://www.a2imergidos.com.br/bio"));
     const destination = new URL(response.headers.get("location")!);
