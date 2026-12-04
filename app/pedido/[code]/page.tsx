@@ -9,6 +9,7 @@ import { getSiteEventWhatsappMessage } from "@/features/whatsapp/site-prefilled-
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { getCurrentOrganizationContext } from "@/features/organizations/organization.service";
 import { isRealPaidPurchase } from "@/features/tracking/meta-purchase-policy";
+import { hashMetaExternalId } from "@/features/tracking/meta-identifiers";
 import { getOrderByCode } from "@/features/orders/order.service";
 import {
   approveSimulatedPaymentAction,
@@ -186,6 +187,7 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
                 event: ${JSON.stringify(realPaidPurchase ? "purchase" : "order_created")},
                 event_id: ${JSON.stringify(order.code)},
                 order_code: ${JSON.stringify(order.code)},
+                order_id: ${JSON.stringify(order.code)},
                 event_name: ${JSON.stringify(order.event.title)},
                 event_slug: ${JSON.stringify(order.event.slug)},
                 value: ${order.totalInCents / 100},
@@ -209,12 +211,14 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
             t.src=v;s=b.getElementsByTagName(e)[0];
             s.parentNode.insertBefore(t,s)}(window, document,'script',
             'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', ${JSON.stringify(order.event.metaPixelId)});
+            fbq('init', ${JSON.stringify(order.event.metaPixelId)}, { external_id: ${JSON.stringify(hashMetaExternalId(order.customer.id))} });
             fbq('track', 'PageView');
             ${conversionEvent ? `fbq('track', ${JSON.stringify(conversionEvent)}, {
               value: ${order.totalInCents / 100},
               currency: "BRL",
               content_name: ${JSON.stringify(order.event.title)},
+              content_ids: ${JSON.stringify([order.event.slug])},
+              order_id: ${JSON.stringify(order.code)},
               order_code: ${JSON.stringify(order.code)}
             }, { eventID: ${JSON.stringify(order.code)} });` : ""}
           `}

@@ -12,9 +12,9 @@ const order = {
   id: "order-1", code: "ING-TEST", status: "PAID", metaPurchaseTrackedAt: null,
   paidAt: new Date("2026-12-04T12:00:00Z"), updatedAt: new Date("2026-12-04T12:00:00Z"),
   totalInCents: 10000, currency: "BRL", landingPage: null,
-  customer: { email: "buyer@example.com", phone: null },
+  customer: { id: "customer-1", email: "buyer@example.com", phone: null },
   payment: { provider: "ASAAS", status: "APPROVED" },
-  event: { title: "Show", metaPixelId: "123", metaConversionsApiToken: "token", metaTestEventCode: null,
+  event: { title: "Show", slug: "show", metaPixelId: "123", metaConversionsApiToken: "token", metaTestEventCode: null,
     organization: { name: "TCR", publicDomain: "tcringressos.com.br" } },
   items: [{ lotId: "lot-1", quantity: 1, totalInCents: 9000, serviceFeeInCents: 1000, lot: { name: "Pista" } }]
 };
@@ -31,7 +31,9 @@ describe("Meta Purchase retry", () => {
   it("marks paid sale sent only after Meta confirms receipt", async () => {
     expect(await trackMetaPurchaseForPaidOrder(order.id)).toEqual({ tracked: true });
     const payload = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
-    expect(payload.data[0]).toMatchObject({ event_name: "Purchase", event_id: order.code });
+    expect(payload.data[0]).toMatchObject({ event_name: "Purchase", event_id: order.code,
+      custom_data: { order_id: order.code, content_ids: ["show"] } });
+    expect(payload.data[0].user_data.external_id).toMatch(/^[a-f0-9]{64}$/);
     expect(update).toHaveBeenCalledWith({ where: { id: order.id }, data: { metaPurchaseTrackedAt: expect.any(Date) } });
   });
 

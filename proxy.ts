@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { fbcFromFbclid, FIRST_TOUCH_COOKIE, firstTouchFromUrl, isTcrPublicHost, META_CLICK_COOKIE_MAX_AGE } from "./features/tracking/meta-click";
 
 const DEFAULT_PLATFORM_DOMAIN = "ingresaas.app.br";
 const LEGACY_PLATFORM_DOMAINS = ["ingressas.app.br"];
@@ -108,6 +109,35 @@ function notFound() {
   );
 }
 
+function withMetaClickCookie(request: NextRequest, response: NextResponse, host: string) {
+  if (!isTcrPublicHost(host) || request.method !== "GET") return response;
+  if (!request.cookies.has(FIRST_TOUCH_COOKIE) && !request.nextUrl.pathname.startsWith("/api/")) {
+    const firstTouch = firstTouchFromUrl(request.nextUrl);
+    if (firstTouch) {
+      response.cookies.set(FIRST_TOUCH_COOKIE, JSON.stringify(firstTouch), {
+        domain: ".tcringressos.com.br",
+        path: "/",
+        maxAge: META_CLICK_COOKIE_MAX_AGE,
+        secure: true,
+        sameSite: "lax",
+        httpOnly: true
+      });
+    }
+  }
+  const fbc = fbcFromFbclid(request.nextUrl.searchParams.get("fbclid"));
+  if (fbc) {
+    response.cookies.set("_fbc", fbc, {
+      domain: ".tcringressos.com.br",
+      path: "/",
+      maxAge: META_CLICK_COOKIE_MAX_AGE,
+      secure: true,
+      sameSite: "lax",
+      httpOnly: false
+    });
+  }
+  return response;
+}
+
 export function proxy(request: NextRequest) {
   const hosts = allowedAdminHosts();
   const currentHost = normalizedHost(
@@ -117,19 +147,23 @@ export function proxy(request: NextRequest) {
       request.nextUrl.hostname
   );
   const isPlatformMasterHost = platformHosts().has(currentHost);
-  if (currentHost === "tcringressos.com.br" || currentHost === "www.tcringressos.com.br") {
+  if (isTcrPublicHost(currentHost)) {
     const destination = legacyTcrRedirectPath(request.nextUrl.pathname);
-    if (destination) return NextResponse.redirect(new URL(destination, request.url), 301);
+    if (destination) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = destination;
+      return withMetaClickCookie(request, NextResponse.redirect(redirectUrl, 301), currentHost);
+    }
   }
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-resolved-host", currentHost);
 
   if (hosts.length === 0) {
-    return NextResponse.next({
+    return withMetaClickCookie(request, NextResponse.next({
       request: {
         headers: requestHeaders
       }
-    });
+    }), currentHost);
   }
 
   const isAdminHost = hosts.includes(currentHost);
@@ -177,11 +211,11 @@ export function proxy(request: NextRequest) {
     return notFound();
   }
 
-  return NextResponse.next({
+  return withMetaClickCookie(request, NextResponse.next({
     request: {
       headers: requestHeaders
     }
-  });
+  }), currentHost);
 }
 
 export const config = {

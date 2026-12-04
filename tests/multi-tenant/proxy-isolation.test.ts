@@ -40,6 +40,27 @@ describe("multi-tenant proxy isolation", () => {
     expect(migrated.headers.get("location")).toBe("https://www.tcringressos.com.br/");
     expect(proxy(makeRequest("https://tcringressos.app.br/home", "tcringressos.app.br")).status).toBe(200);
   });
+  it("sets a shared 90-day fbc cookie on a Meta click and preserves the click in legacy redirects", () => {
+    const response = proxy(makeRequest("https://www.tcringressos.com.br/home?fbclid=teste123", "www.tcringressos.com.br"));
+    expect(response.headers.get("location")).toBe("https://www.tcringressos.com.br/?fbclid=teste123");
+    const cookie = response.headers.get("set-cookie") || "";
+    expect(cookie).toContain("_fbc=fb.1.");
+    expect(cookie).toContain("teste123");
+    expect(cookie.toLowerCase()).toContain("domain=.tcringressos.com.br");
+    expect(cookie.toLowerCase()).toContain("samesite=lax");
+    expect(cookie.toLowerCase()).toContain("secure");
+    expect(cookie).toContain("Max-Age=7776000");
+  });
+
+  it("does not overwrite fbc without a new valid fbclid or on the old system", () => {
+    const existing = { cookie: "_fbc=fb.1.123.oldclick" };
+    expect(proxy(makeRequest("https://tcringressos.com.br/evento/show", "tcringressos.com.br", existing))
+      .headers.get("set-cookie")).toBeNull();
+    expect(proxy(makeRequest("https://tcringressos.com.br/evento/show?fbclid=%0Ainvalid", "tcringressos.com.br", existing))
+      .headers.get("set-cookie")).toBeNull();
+    expect(proxy(makeRequest("https://tcringressos.app.br/evento/show?fbclid=teste123", "tcringressos.app.br"))
+      .headers.get("set-cookie")).toBeNull();
+  });
   it("normalizes forwarded hosts with protocol, port and comma suffix", () => {
     expect(normalizedHost("https://a2imergidos.com.br:443/login, proxy.local")).toBe("a2imergidos.com.br");
   });

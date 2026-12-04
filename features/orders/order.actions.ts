@@ -1,11 +1,12 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createPublicOrderUrl, sendOrderPendingPaymentEmail } from "@/features/email/email.service";
 import { getCurrentOrganizationContext } from "@/features/organizations/organization.service";
 import { assertRateLimit } from "@/features/security/rate-limit";
 import { trackMetaInitiateCheckoutForOrder } from "@/features/tracking/meta-conversions.service";
+import { FIRST_TOUCH_COOKIE, parseFirstTouchCookie } from "@/features/tracking/meta-click";
 import { getFriendlyErrorMessage } from "@/lib/friendly-error";
 import { resolveCheckoutLandingPage } from "./checkout-origin";
 import { checkoutOrderSchema } from "./order.schema";
@@ -168,6 +169,8 @@ export async function createCheckoutOrderAction(formData: FormData) {
   const lotIds = formData.getAll("lotId").map(String);
   const eventSlug = String(formData.get("eventSlug") ?? "").trim();
   const headerStore = await headers();
+  const cookieStore = await cookies();
+  const firstTouch = parseFirstTouchCookie(cookieStore.get(FIRST_TOUCH_COOKIE)?.value);
   const ip = headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() || headerStore.get("x-real-ip")?.trim() || "local";
   const userAgent = headerStore.get("user-agent")?.trim() || undefined;
 
@@ -205,8 +208,15 @@ export async function createCheckoutOrderAction(formData: FormData) {
       String(formData.get("landingPage") ?? "").trim() || undefined,
       headerStore.get("host") || headerStore.get("x-forwarded-host")
     ),
-    metaFbp: String(formData.get("metaFbp") ?? "").trim() || undefined,
-    metaFbc: String(formData.get("metaFbc") ?? "").trim() || undefined,
+    firstTouchLandingPage: firstTouch?.landingPath,
+    firstTouchUtmSource: firstTouch?.utmSource,
+    firstTouchUtmMedium: firstTouch?.utmMedium,
+    firstTouchUtmCampaign: firstTouch?.utmCampaign,
+    firstTouchUtmContent: firstTouch?.utmContent,
+    firstTouchMetaFbc: firstTouch?.fbc,
+    firstTouchAt: firstTouch ? new Date(firstTouch.capturedAt) : undefined,
+    metaFbp: cookieStore.get("_fbp")?.value || String(formData.get("metaFbp") ?? "").trim() || undefined,
+    metaFbc: cookieStore.get("_fbc")?.value || firstTouch?.fbc || String(formData.get("metaFbc") ?? "").trim() || undefined,
     clientIpAddress: ip,
     clientUserAgent: userAgent,
     hotelGuests: parseHotelGuests(formData, lotIds),

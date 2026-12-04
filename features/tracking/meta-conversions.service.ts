@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { createPublicOrderUrl } from "@/features/email/email.service";
 import { isRealPaidPurchase } from "./meta-purchase-policy";
+import { hashMetaExternalId } from "./meta-identifiers";
 
 const META_GRAPH_API_VERSION = process.env.META_GRAPH_API_VERSION || "v22.0";
 
@@ -32,6 +33,7 @@ async function getPaidOrderForMeta(orderId: string) {
       },
       customer: {
         select: {
+          id: true,
           name: true,
           email: true,
           phone: true
@@ -70,6 +72,7 @@ function buildUserData(order: PaidOrderForMeta) {
     Object.entries({
       em: em ? [em] : undefined,
       ph: ph ? [ph] : undefined,
+      external_id: hashMetaExternalId(order.customer.id),
       client_ip_address: order.clientIpAddress || undefined,
       client_user_agent: order.clientUserAgent || undefined,
       fbp: order.metaFbp || undefined,
@@ -107,6 +110,7 @@ export async function trackMetaPurchaseForPaidOrder(orderId: string) {
           value: Number((order.totalInCents / 100).toFixed(2)),
           order_id: order.code,
           content_name: order.event.title,
+          content_ids: [order.event.slug],
           content_type: "product",
           contents: order.items.map((item) => ({
             id: item.lotId,
@@ -218,7 +222,9 @@ export async function trackMetaInitiateCheckoutForOrder(orderId: string) {
         custom_data: {
           currency: order.currency || "BRL",
           value: Number((order.totalInCents / 100).toFixed(2)),
+          order_id: order.code,
           content_name: order.event.title,
+          content_ids: [order.event.slug],
           content_type: "product",
           contents: order.items.map((item) => ({ id: item.lotId, quantity: item.quantity })),
           num_items: order.items.reduce((sum, item) => sum + item.quantity, 0)

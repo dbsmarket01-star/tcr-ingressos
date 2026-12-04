@@ -44,15 +44,17 @@ describe("Meta CAPI cart and checkout", () => {
     findOrder.mockResolvedValue({
       code: "ING-TEST", status: "PENDING_PAYMENT", createdAt: new Date("2026-11-22T12:00:00Z"),
       landingPage: "https://tcringressos.com.br/evento/show", clientUserAgent: "browser", totalInCents: 12000,
-      currency: "BRL", customer: { email: "teste@example.com", phone: null },
-      event: { title: "Show", metaPixelId: "123456789", metaConversionsApiToken: "secret", metaTestEventCode: null,
+      currency: "BRL", customer: { id: "customer-1", email: "teste@example.com", phone: null },
+      event: { title: "Show", slug: "show", metaPixelId: "123456789", metaConversionsApiToken: "secret", metaTestEventCode: null,
         organization: { name: "TCR", publicDomain: "tcringressos.app.br" } },
       items: [{ lotId: "pista", quantity: 1 }]
     });
     expect(await trackMetaInitiateCheckoutForOrder("order-id")).toEqual({ tracked: true });
     const payload = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
     expect(payload.data[0]).toMatchObject({ event_name: "InitiateCheckout", event_id: "ING-TEST",
-      event_source_url: "https://tcringressos.com.br/evento/show", custom_data: { value: 120 } });
+      event_source_url: "https://tcringressos.com.br/evento/show",
+      custom_data: { value: 120, order_id: "ING-TEST", content_ids: ["show"] } });
     expect(payload.data[0].user_data.em[0]).not.toBe("teste@example.com");
+    expect(payload.data[0].user_data.external_id).toMatch(/^[a-f0-9]{64}$/);
   });
 });

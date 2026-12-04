@@ -4,7 +4,7 @@ import { GET as getA2Gramado } from "@/app/g/route";
 
 describe("Instagram bio shortcut", () => {
   it("redirects to all events with the bio attribution", () => {
-    const response = GET(new Request("https://www.tcringressos.app.br/bio"));
+    const response = GET(new Request("https://www.tcringressos.app.br/bio?fbclid=teste123&ref=perfil"));
     const destination = new URL(response.headers.get("location")!);
 
     expect(response.status).toBe(307);
@@ -14,6 +14,8 @@ describe("Instagram bio shortcut", () => {
     expect(destination.searchParams.get("utm_medium")).toBe("organic_social");
     expect(destination.searchParams.get("utm_campaign")).toBe("bio_tcr");
     expect(destination.searchParams.get("utm_content")).toBe("perfil");
+    expect(destination.searchParams.get("fbclid")).toBe("teste123");
+    expect(destination.searchParams.get("ref")).toBe("perfil");
   });
 
   it("attributes the A2 general bio link to A2 without changing the TCR link", () => {

@@ -976,6 +976,13 @@ model Order {
   utmTerm                        String?
   referrer                       String?
   landingPage                    String?
+  firstTouchLandingPage          String?
+  firstTouchUtmSource            String?
+  firstTouchUtmMedium            String?
+  firstTouchUtmCampaign          String?
+  firstTouchUtmContent           String?
+  firstTouchMetaFbc              String?
+  firstTouchAt                   DateTime?
   metaFbp                        String?
   metaFbc                        String?
   clientIpAddress                String?
