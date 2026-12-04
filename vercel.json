@@ -21,6 +21,10 @@
       "schedule": "0 * * * *"
     },
     {
+      "path": "/api/maintenance/audit-meta-purchases",
+      "schedule": "15 8 * * *"
+    },
+    {
       "path": "/api/cron/whatsapp-campaigns",
       "schedule": "* * * * *"
     },

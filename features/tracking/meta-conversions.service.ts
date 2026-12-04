@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { createPublicOrderUrl } from "@/features/email/email.service";
+import { isRealPaidPurchase } from "./meta-purchase-policy";
 
 const META_GRAPH_API_VERSION = process.env.META_GRAPH_API_VERSION || "v22.0";
 
@@ -26,6 +27,9 @@ async function getPaidOrderForMeta(orderId: string) {
   return prisma.order.findUnique({
     where: { id: orderId },
     include: {
+      payment: {
+        select: { provider: true, status: true }
+      },
       customer: {
         select: {
           name: true,
@@ -77,7 +81,7 @@ function buildUserData(order: PaidOrderForMeta) {
 export async function trackMetaPurchaseForPaidOrder(orderId: string) {
   const order = await getPaidOrderForMeta(orderId);
 
-  if (!order || order.status !== "PAID" || order.metaPurchaseTrackedAt) {
+  if (!order || !isRealPaidPurchase(order) || order.metaPurchaseTrackedAt) {
     return { tracked: false as const, reason: "not_needed" as const };
   }
 
@@ -156,14 +160,15 @@ export async function trackMetaPurchaseForPaidOrder(orderId: string) {
   return { tracked: true as const };
 }
 
-// A webhook failure must not permanently lose a paid sale. Retry only recent
-// orders; older historical orders need a separate audited backfill.
+// A webhook failure must not permanently lose a paid sale. Include old orders
+// paid recently: creation time is not the conversion time.
 export async function retryRecentUntrackedMetaPurchases(limit = 10, now = new Date()) {
   const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const orders = await prisma.order.findMany({
     where: {
       status: "PAID",
-      createdAt: { gte: since },
+      totalInCents: { gt: 0 },
+      payment: { is: { status: "APPROVED", provider: { in: ["ASAAS", "MERCADO_PAGO"] } } },
       paidAt: { gte: since, lte: now },
       metaPurchaseTrackedAt: null,
       event: { metaPixelId: { not: null }, metaConversionsApiToken: { not: null } }

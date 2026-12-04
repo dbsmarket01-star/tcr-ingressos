@@ -8,6 +8,7 @@ import { WhatsappFloatingButton } from "@/components/public/WhatsappFloatingButt
 import { getSiteEventWhatsappMessage } from "@/features/whatsapp/site-prefilled-message";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { getCurrentOrganizationContext } from "@/features/organizations/organization.service";
+import { isRealPaidPurchase } from "@/features/tracking/meta-purchase-policy";
 import { getOrderByCode } from "@/features/orders/order.service";
 import {
   approveSimulatedPaymentAction,
@@ -157,6 +158,8 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
       : order.status === "EXPIRED"
         ? "Este pedido expirou e a reserva voltou para o estoque. Para comprar, volte ao evento e gere um novo pedido."
         : "Escolha Pix ou cartão de crédito para concluir a compra e liberar os ingressos com QR Code.";
+  const realPaidPurchase = isRealPaidPurchase(order);
+  const conversionEvent = realPaidPurchase ? "Purchase" : order.status === "PENDING_PAYMENT" ? "InitiateCheckout" : null;
 
   return (
     <main className="shell">
@@ -176,11 +179,11 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
               })(window,document,'script','dataLayer',${JSON.stringify(order.event.googleTagManagerId)});
             `}
           </Script>
-          <Script id="public-order-gtm-event" strategy="afterInteractive">
+          {conversionEvent ? <Script id="public-order-gtm-event" strategy="afterInteractive">
             {`
               window.dataLayer = window.dataLayer || [];
               window.dataLayer.push({
-                event: ${JSON.stringify(order.status === "PAID" ? "purchase" : "order_created")},
+                event: ${JSON.stringify(realPaidPurchase ? "purchase" : "order_created")},
                 event_id: ${JSON.stringify(order.code)},
                 order_code: ${JSON.stringify(order.code)},
                 event_name: ${JSON.stringify(order.event.title)},
@@ -192,7 +195,7 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
                 utm_campaign: ${JSON.stringify(order.utmCampaign)}
               });
             `}
-          </Script>
+          </Script> : null}
         </>
       ) : null}
       {order.event.metaPixelId ? (
@@ -208,12 +211,12 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
             'https://connect.facebook.net/en_US/fbevents.js');
             fbq('init', ${JSON.stringify(order.event.metaPixelId)});
             fbq('track', 'PageView');
-            fbq('track', ${JSON.stringify(order.status === "PAID" ? "Purchase" : "InitiateCheckout")}, {
+            ${conversionEvent ? `fbq('track', ${JSON.stringify(conversionEvent)}, {
               value: ${order.totalInCents / 100},
               currency: "BRL",
               content_name: ${JSON.stringify(order.event.title)},
               order_code: ${JSON.stringify(order.code)}
-            }, { eventID: ${JSON.stringify(order.code)} });
+            }, { eventID: ${JSON.stringify(order.code)} });` : ""}
           `}
         </Script>
       ) : null}

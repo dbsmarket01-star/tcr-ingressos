@@ -13,6 +13,7 @@ const order = {
   paidAt: new Date("2026-12-04T12:00:00Z"), updatedAt: new Date("2026-12-04T12:00:00Z"),
   totalInCents: 10000, currency: "BRL", landingPage: null,
   customer: { email: "buyer@example.com", phone: null },
+  payment: { provider: "ASAAS", status: "APPROVED" },
   event: { title: "Show", metaPixelId: "123", metaConversionsApiToken: "token", metaTestEventCode: null,
     organization: { name: "TCR", publicDomain: "tcringressos.com.br" } },
   items: [{ lotId: "lot-1", quantity: 1, totalInCents: 9000, serviceFeeInCents: 1000, lot: { name: "Pista" } }]
@@ -40,16 +41,25 @@ describe("Meta Purchase retry", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("does not send free or simulated paid orders as purchases", async () => {
+    findUnique.mockResolvedValueOnce({ ...order, totalInCents: 0, payment: { provider: "SIMULATED", status: "APPROVED" } });
+    expect(await trackMetaPurchaseForPaidOrder(order.id)).toEqual({ tracked: false, reason: "not_needed" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("retries only recent paid orders with both Meta credentials", async () => {
     expect(await retryRecentUntrackedMetaPurchases(10, new Date("2026-12-04T13:00:00Z")))
       .toEqual({ checked: 1, sent: 1, errors: [] });
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         status: "PAID", metaPurchaseTrackedAt: null,
-        createdAt: { gte: new Date("2026-11-27T13:00:00Z") },
+        totalInCents: { gt: 0 },
+        payment: { is: { status: "APPROVED", provider: { in: ["ASAAS", "MERCADO_PAGO"] } } },
         event: { metaPixelId: { not: null }, metaConversionsApiToken: { not: null } }
       }), take: 10
     }));
+    expect(findMany.mock.calls[0][0].where).not.toHaveProperty("createdAt");
   });
 
   it("records retry failure without marking an unpaid or unconfirmed purchase", async () => {
