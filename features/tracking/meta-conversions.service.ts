@@ -132,12 +132,18 @@ export async function trackMetaPurchaseForPaidOrder(orderId: string) {
     headers: {
       "Content-Type": "application/json"
     },
+    signal: AbortSignal.timeout(4_000),
     body: JSON.stringify(payload)
   });
 
   if (!response.ok) {
     const body = await response.text().catch(() => "");
     throw new Error(`Meta CAPI rejeitou a venda: ${response.status} ${body}`.trim());
+  }
+
+  const confirmation = await response.json() as { events_received?: number };
+  if (confirmation.events_received !== 1) {
+    throw new Error("Meta CAPI não confirmou o recebimento de Purchase.");
   }
 
   await prisma.order.update({
@@ -148,6 +154,39 @@ export async function trackMetaPurchaseForPaidOrder(orderId: string) {
   });
 
   return { tracked: true as const };
+}
+
+// A webhook failure must not permanently lose a paid sale. Retry only recent
+// orders; older historical orders need a separate audited backfill.
+export async function retryRecentUntrackedMetaPurchases(limit = 10, now = new Date()) {
+  const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const orders = await prisma.order.findMany({
+    where: {
+      status: "PAID",
+      createdAt: { gte: since },
+      paidAt: { gte: since, lte: now },
+      metaPurchaseTrackedAt: null,
+      event: { metaPixelId: { not: null }, metaConversionsApiToken: { not: null } }
+    },
+    orderBy: { paidAt: "asc" },
+    select: { id: true, code: true },
+    take: Math.max(1, Math.min(limit, 10))
+  });
+
+  const result = { checked: 0, sent: 0, errors: [] as string[] };
+  for (const order of orders) {
+    result.checked += 1;
+    try {
+      if ((await trackMetaPurchaseForPaidOrder(order.id)).tracked) result.sent += 1;
+    } catch (error) {
+      console.error("[meta-capi] Falha na retentativa de Purchase", {
+        orderCode: order.code,
+        error: error instanceof Error ? error.message : String(error)
+      });
+      result.errors.push(order.code);
+    }
+  }
+  return result;
 }
 
 export async function trackMetaInitiateCheckoutForOrder(orderId: string) {

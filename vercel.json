@@ -17,6 +17,10 @@
       "schedule": "10 3 * * *"
     },
     {
+      "path": "/api/maintenance/retry-meta-purchases",
+      "schedule": "0 * * * *"
+    },
+    {
       "path": "/api/cron/whatsapp-campaigns",
       "schedule": "* * * * *"
     },
