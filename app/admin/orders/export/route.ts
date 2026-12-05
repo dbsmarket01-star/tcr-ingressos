@@ -444,14 +444,15 @@ export async function GET(request: Request) {
   const admin = await requirePermission("ORDERS");
   const url = new URL(request.url);
   const filters = getFiltersFromUrl(url);
-  if (url.searchParams.get("report") === "sectors" && filters.status !== "REFUNDED") {
+  if (url.searchParams.get("report") === "sectors") {
+    const isRefundReport = filters.status === "REFUNDED";
     const report = await getOrdersSectorReport(filters, admin.organizationId, getAdminAllowedEventIds(admin));
     const pdf = buildEventSectorPdf({
-      grouping: "category", event: { title: "Vendas por evento e categoria no período" }, rows: [], ...report,
+      grouping: "category", mode: isRefundReport ? "refunds" : "sales", event: { title: isRefundReport ? "Estornos por evento e categoria no período" : "Vendas por evento e categoria no período" }, rows: [], ...report,
       filters: [
         `Período: ${filters.startDate || "início"} a ${filters.endDate || "hoje"} (Brasília).`,
         ...(filters.eventActivity === "active" ? ["Eventos: ativos / atuais e futuros."] : filters.eventActivity === "inactive" ? ["Eventos: inativos / encerrados ou passados."] : []),
-        `Status: ${orderStatusLabels[filters.status || ""] || "Todos"}. Apenas pedidos pagos contam como vendas.`,
+        isRefundReport ? "Status: Estornado. Valores de ingressos devolvidos, sem taxas ou juros." : `Status: ${orderStatusLabels[filters.status || ""] || "Todos"}. Apenas pedidos pagos contam como vendas.`,
         ...(filters.origin === "paid_whatsapp" ? ["Origem: WhatsApp · anúncio (UTM)."] : []),
         ...(filters.lotId ? ["Filtro de ingresso/lote aplicado: somente ingressos desse lote."] : []),
         ...(filters.city || filters.state ? [`Local: ${filters.city || "todas as cidades"} / ${filters.state || "todos os estados"}`] : []),
@@ -460,7 +461,7 @@ export async function GET(request: Request) {
     });
     return new NextResponse(pdf, { headers: {
       "Content-Type": "application/pdf", "Cache-Control": "private, no-store",
-      "Content-Disposition": `attachment; filename="ingressos-por-evento-categoria-${new Date().toISOString().slice(0, 10)}.pdf"`
+      "Content-Disposition": `attachment; filename="${isRefundReport ? "estornos" : "ingressos"}-por-evento-categoria-${new Date().toISOString().slice(0, 10)}.pdf"`
     } });
   }
   const orders = await listOrdersForCsvExport(filters, admin.organizationId, getAdminAllowedEventIds(admin));

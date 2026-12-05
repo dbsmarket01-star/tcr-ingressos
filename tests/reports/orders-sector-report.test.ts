@@ -53,6 +53,33 @@ describe("orders sector report", () => {
     expect(pdf).toContain("TOTAL DE INGRESSOS SOLIDÁRIOS: 6");
     expect(pdf).toContain("TOTAL DO EVENTO: 9 INGRESSOS");
   });
+  it("breaks refunded ticket principal down by category without including fees or interest", async () => {
+    db.event.findMany.mockResolvedValue([{ id: "event" }]);
+    db.event.findFirst.mockResolvedValue({ id: "event", title: "Rodrigo Teaser", lots: [
+      { id: "pista", name: "PISTA - SOLIDÁRIO", typeOptions: [], seatSections: [] },
+      { id: "box", name: "CAMAROTE", typeOptions: [{ id: "12", label: "12" }], seatSections: [] }
+    ] });
+    db.ticket.groupBy.mockResolvedValue([
+      { lotId: "pista", lotOptionId: null, orderItemId: "p", _count: { _all: 2 } },
+      { lotId: "box", lotOptionId: "12", orderItemId: "b", _count: { _all: 10 } }
+    ]);
+    const order = { totalInCents: 36000, refundedInCents: 36000, serviceFeeInCents: 4000, cardInterestInCents: 2000,
+      items: [{ id: "b", totalInCents: 20000 }, { id: "p", totalInCents: 10000 }] };
+    db.orderItem.findMany.mockResolvedValue([
+      { id: "p", totalInCents: 10000, order }, { id: "b", totalInCents: 20000, order }
+    ]);
+    const report = await getOrdersSectorReport({ status: "REFUNDED", eventId: "event" }, "org");
+    expect(report.total).toBe(12);
+    expect(report.revenueInCents).toBe(30000);
+    expect(report.groups[0].rows.map(row => [row.name, row.quantity, row.revenueInCents])).toEqual([
+      ["CAMAROTE - 12", 10, 20000], ["PISTA - SOLIDÁRIO", 2, 10000]
+    ]);
+    expect(db.ticket.groupBy.mock.calls[0][0].where).toMatchObject({ status: "CANCELED", order: { status: "REFUNDED", payment: { status: "REFUNDED" } } });
+    const pdf = buildEventSectorPdf({ event: { title: "Estornos" }, rows: [], ...report, grouping: "category", mode: "refunds" }).toString("latin1");
+    expect(pdf).toContain("Estornos por categoria");
+    expect(pdf).toContain("TOTAL GERAL: 12 INGRESSOS ESTORNADOS");
+    expect(pdf).toContain("sem taxas e juros");
+  });
   it("does not substitute paid sales for an explicit canceled filter or bypass an empty event scope", async () => {
     db.event.findMany.mockResolvedValue([]);
     expect((await getOrdersSectorReport({ status: "CANCELED" }, "org", [])).total).toBe(0);

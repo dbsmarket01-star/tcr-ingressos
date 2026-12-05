@@ -1,8 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { allocateSectorRevenue, consolidateSectors, sectorFromLotName } from "./event-sector-report";
+import { allocateOrderAmountsAfterRefund } from "@/features/finance/order-refund-allocation";
 
-export async function getEventSectorReport(organizationId: string, eventId: string, allowedEventIds?: string[] | null, filter?: { orderWhere: Prisma.OrderWhereInput; lotId?: string; grouping?: "category" }) {
+export async function getEventSectorReport(organizationId: string, eventId: string, allowedEventIds?: string[] | null, filter?: { orderWhere: Prisma.OrderWhereInput; lotId?: string; grouping?: "category"; mode?: "sales" | "refunds" }) {
   if (allowedEventIds && !allowedEventIds.includes(eventId)) return null;
   const event = await prisma.event.findFirst({
     where: { id: eventId, organizationId },
@@ -14,21 +15,35 @@ export async function getEventSectorReport(organizationId: string, eventId: stri
   // Each issued QR code is one admission, including doubles, tables and complimentary tickets.
   const counts = await prisma.ticket.groupBy({
     by: ["lotId", "seatId", "lotOptionId", "orderItemId"],
-    where: { eventId, ...(filter?.lotId ? { lotId: filter.lotId } : {}), status: { in: ["ACTIVE", "USED"] }, order: {
-      ...(filter ? { AND: [filter.orderWhere] } : {}), status: "PAID", OR: [{ payment: null }, { payment: { status: { not: "REFUNDED" } } }]
+    where: { eventId, ...(filter?.lotId ? { lotId: filter.lotId } : {}), status: filter?.mode === "refunds" ? "CANCELED" : { in: ["ACTIVE", "USED"] }, order: {
+      ...(filter ? { AND: [filter.orderWhere] } : {}), status: filter?.mode === "refunds" ? "REFUNDED" : "PAID", ...(filter?.mode === "refunds" ? { payment: { status: "REFUNDED" } } : { OR: [{ payment: null }, { payment: { status: { not: "REFUNDED" } } }] })
     } },
     _count: { _all: true }
   });
   const items = await prisma.orderItem.findMany({
     where: { id: { in: [...new Set(counts.map(row => row.orderItemId))] }, order: { eventId, event: { organizationId } } },
-    select: { id: true, totalInCents: true, order: { select: { totalInCents: true, refundedInCents: true } } }
+    select: { id: true, totalInCents: true, order: { select: { totalInCents: true, refundedInCents: true, serviceFeeInCents: true, cardInterestInCents: true, items: { select: { id: true, totalInCents: true }, orderBy: { id: "asc" } } } } }
   });
   const revenues = new Map<typeof counts[number], number>();
   for (const item of items) {
     const itemRows = counts.filter(row => row.orderItemId === item.id);
-    const remaining = item.order.totalInCents > 0
-      ? Math.max(0, 1 - Math.max(0, item.order.refundedInCents) / item.order.totalInCents) : 1;
-    const allocations = allocateSectorRevenue(Math.round(item.totalInCents * remaining), itemRows.map(row => row._count._all));
+    let itemRevenue: number;
+    if (filter?.mode === "refunds") {
+      const order = item.order;
+      const refunded = allocateOrderAmountsAfterRefund({ ...order,
+        subtotalInCents: order.totalInCents - order.serviceFeeInCents - order.cardInterestInCents,
+        refundedInCents: order.totalInCents - order.refundedInCents
+      });
+      const principal = refunded.totalInCents - refunded.serviceFeeInCents - refunded.cardInterestInCents;
+      const orderedItems = order.items;
+      const itemAllocations = allocateSectorRevenue(principal, orderedItems.map(entry => entry.totalInCents));
+      itemRevenue = itemAllocations[orderedItems.findIndex(entry => entry.id === item.id)] ?? 0;
+    } else {
+      const remaining = item.order.totalInCents > 0
+        ? Math.max(0, 1 - Math.max(0, item.order.refundedInCents) / item.order.totalInCents) : 1;
+      itemRevenue = Math.round(item.totalInCents * remaining);
+    }
+    const allocations = allocateSectorRevenue(itemRevenue, itemRows.map(row => row._count._all));
     itemRows.forEach((row, index) => revenues.set(row, allocations[index]));
   }
   const revenueEntries: Array<{ name: string; amount: number }> = [];
