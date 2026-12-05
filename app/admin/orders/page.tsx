@@ -620,7 +620,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 Exportar PDF
               </button>
             </div>
-            <p className="muted">O relatório por categoria separa cada ingresso e mostra o total de solidários por evento. Conta ingressos válidos de pedidos pagos, pela data do pagamento; mesas e camarotes mantêm sua identificação. O filtro de situação considera os eventos ativos hoje, independentemente do período de vendas. A origem WhatsApp · anúncio conta apenas pedidos com indicação registrada de encaminhamento de anúncio da Meta; pedidos antigos sem essa confirmação não são atribuídos automaticamente.</p>
+            <p className="muted">O relatório por categoria separa cada ingresso e mostra o total de solidários por evento. Com status Pago, conta ingressos válidos pela data do pagamento. Com status Estornado, mostra ingressos devolvidos por categoria, sem taxas e juros, pela data do estorno. Mesas e camarotes mantêm sua identificação. O filtro de situação considera os eventos ativos hoje, independentemente do período de vendas. A origem WhatsApp · anúncio conta apenas pedidos com indicação registrada de encaminhamento de anúncio da Meta; pedidos antigos sem essa confirmação não são atribuídos automaticamente.</p>
           </form>
         </section>
 
