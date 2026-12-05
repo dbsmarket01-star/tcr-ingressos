@@ -559,7 +559,7 @@ export default async function EventPage({ params, searchParams }: EventPageProps
 
                   return (
                     <article
-                      className={`ticketPickerCard ${isHighlighted ? "recommendedLot" : ""} ${highlightStyle ? "hasTicketHighlight" : ""} ${isSoldOut ? "isSoldOut" : ""}`}
+                      className={`ticketPickerCard ${isHighlighted ? "recommendedLot" : ""} ${highlightStyle ? "hasTicketHighlight" : ""} ${isSoldOut ? "isSoldOut" : ""} ${lot.hasTypeOptions ? "hasTicketTypeOptions" : ""}`}
                       key={lot.id}
                       style={highlightStyle}
                     >

@@ -13144,6 +13144,14 @@ img.brandLogo[src*="elo-conference-wordmark-white"] {
     padding: 11px 9px 11px 12px;
   }
 
+  .ticketPickerCard.hasTicketTypeOptions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ticketPickerCard.hasTicketTypeOptions .ticketPickerInfo {
+    grid-column: 1;
+  }
+
   .ticketPickerCard.isSoldOut {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -13192,7 +13200,7 @@ img.brandLogo[src*="elo-conference-wordmark-white"] {
   }
 
   .ticketTypeSelector {
-    grid-column: 1 / -1;
+    grid-column: 1;
     justify-self: stretch;
     min-width: 0;
   }
