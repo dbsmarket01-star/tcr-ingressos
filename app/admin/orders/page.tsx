@@ -425,8 +425,10 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
     people: sum.people + row.people,
     orders: sum.orders + row.orders,
     admissions: sum.admissions + row.admissions,
+    ticketPotentialInCents: sum.ticketPotentialInCents + row.ticketPotentialInCents,
+    feePotentialInCents: sum.feePotentialInCents + row.feePotentialInCents,
     potentialInCents: sum.potentialInCents + row.potentialInCents
-  }), { people: 0, orders: 0, admissions: 0, potentialInCents: 0 });
+  }), { people: 0, orders: 0, admissions: 0, ticketPotentialInCents: 0, feePotentialInCents: 0, potentialInCents: 0 });
   const lostExportParams = new URLSearchParams();
   for (const name of ["eventId", "startDate", "endDate", "city", "state", "eventActivity"] as const) {
     if (params[name]) lostExportParams.set(name, params[name]);
@@ -643,30 +645,30 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
           <section className="ordersLostPanel" aria-label="Oportunidades de vendas perdidas">
             <div className="ordersTableHeader">
               <div>
-                <h2>Oportunidades de vendas perdidas</h2>
-                <p>Pedidos gerados no período, já vencidos ou cancelados, de pessoas que não compraram nenhum ingresso para o mesmo evento.</p>
+                <h2>Pedidos não convertidos até agora</h2>
+                <p>Pedidos encerrados sem pagamento, sem compra posterior identificada pelo mesmo CPF, telefone ou e-mail no mesmo evento.</p>
               </div>
               <Link className="ordersSecondaryButton" href={`/admin/orders/lost-opportunities/export?${lostExportParams.toString()}`}>Baixar CSV</Link>
             </div>
             <div className="ordersLostMetrics">
-              <div><span>Pessoas sem compra</span><strong>{lostTotals.people}</strong></div>
+              <div><span>Contatos sem compra</span><strong>{lostTotals.people}</strong></div>
               <div><span>Pedidos não pagos</span><strong>{lostTotals.orders}</strong></div>
               <div><span>Ingressos potenciais</span><strong>{lostTotals.admissions}</strong></div>
-              {!ticketsOnly ? <div><span>Valor potencial (com taxas)</span><strong>{formatCurrency(lostTotals.potentialInCents)}</strong></div> : null}
+              {!ticketsOnly ? <><div><span>Ingressos não convertidos</span><strong>{formatCurrency(lostTotals.ticketPotentialInCents)}</strong></div><div><span>Taxas potenciais</span><strong>{formatCurrency(lostTotals.feePotentialInCents)}</strong></div></> : null}
             </div>
-            <p className="muted">Cada pessoa conta uma vez por evento. Havendo várias tentativas, ingressos e valor usam apenas o último pedido não pago; compras posteriores no mesmo evento retiram a pessoa deste indicador. Valor potencial não é faturamento nem previsão de venda.</p>
+            <p className="muted">Cada contato conta uma vez por evento. Tentativas repetidas usam só o último pedido; compras posteriores, mesmo em outro nome com contato igual, retiram a oportunidade. Pagamentos ainda pendentes ficam fora. O indicador é recalculado e não representa faturamento nem perda definitiva enquanto o evento pode receber novas compras.</p>
             <div className="ordersTableWrap">
               <table className="ordersDeskTable">
-                <thead><tr><th>Evento</th><th>Pessoas sem compra</th><th>Pedidos não pagos</th><th>Ingressos potenciais</th>{!ticketsOnly ? <th>Valor potencial (com taxas)</th> : null}</tr></thead>
+                <thead><tr><th>Evento</th><th>Contatos sem compra</th><th>Pedidos encerrados</th><th>Ingressos potenciais</th>{!ticketsOnly ? <><th>Ingressos (R$)</th><th>Taxas (R$)</th></> : null}</tr></thead>
                 <tbody>{lostOpportunities.map((row) => <tr key={row.eventId}>
                   <td data-label="Evento">{row.eventTitle}</td>
-                  <td data-label="Pessoas sem compra">{row.people}</td>
+                  <td data-label="Contatos sem compra">{row.people}</td>
                   <td data-label="Pedidos não pagos">{row.orders}</td>
                   <td data-label="Ingressos potenciais">{row.admissions}</td>
-                  {!ticketsOnly ? <td data-label="Valor potencial">{formatCurrency(row.potentialInCents)}</td> : null}
+                  {!ticketsOnly ? <><td data-label="Ingressos">{formatCurrency(row.ticketPotentialInCents)}</td><td data-label="Taxas">{formatCurrency(row.feePotentialInCents)}</td></> : null}
                 </tr>)}</tbody>
               </table>
-              {!lostOpportunities.length ? <p className="muted">Nenhuma oportunidade perdida confirmada para estes filtros.</p> : null}
+              {!lostOpportunities.length ? <p className="muted">Nenhum pedido encerrado sem recompra identificada para estes filtros.</p> : null}
             </div>
           </section>
         ) : null}

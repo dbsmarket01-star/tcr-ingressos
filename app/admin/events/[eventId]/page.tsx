@@ -675,16 +675,16 @@ export default async function EventManagementPage({ params, searchParams }: Even
 
         <section className="eventOverviewLostPanel" aria-label="Oportunidades de vendas perdidas">
           <div>
-            <h2>Oportunidades de vendas perdidas</h2>
-            <p>Pessoas que geraram pedido, mas não pagaram nem compraram outro ingresso deste evento. Pedidos ainda dentro do prazo ficam de fora.</p>
+            <h2>Pedidos não convertidos até agora</h2>
+            <p>Pedidos encerrados sem pagamento e sem compra posterior ligada pelo CPF, telefone ou e-mail neste evento.</p>
           </div>
           <div className="eventOverviewLostMetrics">
-            <div><span>Pessoas sem compra</span><strong>{lostOpportunity?.people ?? 0}</strong></div>
+            <div><span>Contatos sem compra</span><strong>{lostOpportunity?.people ?? 0}</strong></div>
             <div><span>Pedidos não pagos</span><strong>{lostOpportunity?.orders ?? 0}</strong></div>
             <div><span>Ingressos potenciais</span><strong>{lostOpportunity?.admissions ?? 0}</strong></div>
-            {canAccessArea(admin.role, "REPORTS") ? <div><span>Valor potencial (com taxas)</span><strong>{formatCurrency(lostOpportunity?.potentialInCents ?? 0)}</strong></div> : null}
+            {canAccessArea(admin.role, "REPORTS") ? <><div><span>Ingressos não convertidos</span><strong>{formatCurrency(lostOpportunity?.ticketPotentialInCents ?? 0)}</strong></div><div><span>Taxas potenciais</span><strong>{formatCurrency(lostOpportunity?.feePotentialInCents ?? 0)}</strong></div></> : null}
           </div>
-          <p>Uma pessoa conta uma vez. Para várias tentativas, o valor e os ingressos refletem só o último pedido não pago. Isto não é faturamento realizado.</p>
+          <p>Um contato conta uma vez. Compras posteriores retiram a oportunidade; pagamentos ainda pendentes ficam fora. Valores potenciais não são faturamento nem perda definitiva enquanto o evento aceitar compras.</p>
           <Link href={`/admin/orders?eventId=${event.id}&status=PENDING_PAYMENT`}>Ver por período em Pedidos</Link>
         </section>
 
