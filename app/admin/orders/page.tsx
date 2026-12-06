@@ -11,6 +11,7 @@ import {
   listOrderFilterEventsForOrganization
 } from "@/features/orders/order.admin.service";
 import { calculateCardInterestInCents } from "@/features/pricing/pricing";
+import { getLostOpportunities } from "@/features/orders/lost-opportunities";
 import { formatCpf, formatCurrency, formatDateTime } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -412,11 +413,24 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const ticketsOnly = admin.role === "SALES_VIEWER";
   const allowedEventIds = getAdminAllowedEventIds(admin);
   const dateRangePresets = getDateRangePresets();
-  const [{ orders, totalCount }, events, summary] = await Promise.all([
+  const [{ orders, totalCount }, events, summary, lostOpportunities] = await Promise.all([
     listAdminOrders(params, admin.organizationId, allowedEventIds),
     listOrderFilterEventsForOrganization(admin.organizationId, allowedEventIds),
-    getOrdersSummary(params, admin.organizationId, allowedEventIds)
+    getOrdersSummary(params, admin.organizationId, allowedEventIds),
+    params.status === "PENDING_PAYMENT"
+      ? getLostOpportunities(params, admin.organizationId, allowedEventIds)
+      : Promise.resolve([])
   ]);
+  const lostTotals = lostOpportunities.reduce((sum, row) => ({
+    people: sum.people + row.people,
+    orders: sum.orders + row.orders,
+    admissions: sum.admissions + row.admissions,
+    potentialInCents: sum.potentialInCents + row.potentialInCents
+  }), { people: 0, orders: 0, admissions: 0, potentialInCents: 0 });
+  const lostExportParams = new URLSearchParams();
+  for (const name of ["eventId", "startDate", "endDate", "city", "state", "eventActivity"] as const) {
+    if (params[name]) lostExportParams.set(name, params[name]);
+  }
 
   const cityOptions = Array.from(new Set(events.map((event) => event.city).filter(Boolean))).sort((left, right) =>
     left.localeCompare(right, "pt-BR")
@@ -623,6 +637,38 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
             <p className="muted">O relatório por categoria separa cada ingresso e mostra o total de solidários por evento. Com status Pago, conta ingressos válidos pela data do pagamento. Com status Estornado, mostra ingressos devolvidos por categoria, sem taxas e juros, pela data do estorno. Mesas e camarotes mantêm sua identificação. O filtro de situação considera os eventos ativos hoje, independentemente do período de vendas. A origem WhatsApp · anúncio conta apenas pedidos com indicação registrada de encaminhamento de anúncio da Meta; pedidos antigos sem essa confirmação não são atribuídos automaticamente.</p>
           </form>
         </section>
+
+        {isPendingReport ? (
+          <section className="ordersLostPanel" aria-label="Oportunidades de vendas perdidas">
+            <div className="ordersTableHeader">
+              <div>
+                <h2>Oportunidades de vendas perdidas</h2>
+                <p>Pedidos gerados no período, já vencidos ou cancelados, de pessoas que não compraram nenhum ingresso para o mesmo evento.</p>
+              </div>
+              <Link className="ordersSecondaryButton" href={`/admin/orders/lost-opportunities/export?${lostExportParams.toString()}`}>Baixar CSV</Link>
+            </div>
+            <div className="ordersLostMetrics">
+              <div><span>Pessoas sem compra</span><strong>{lostTotals.people}</strong></div>
+              <div><span>Pedidos não pagos</span><strong>{lostTotals.orders}</strong></div>
+              <div><span>Ingressos potenciais</span><strong>{lostTotals.admissions}</strong></div>
+              {!ticketsOnly ? <div><span>Valor potencial (com taxas)</span><strong>{formatCurrency(lostTotals.potentialInCents)}</strong></div> : null}
+            </div>
+            <p className="muted">Cada pessoa conta uma vez por evento. Havendo várias tentativas, ingressos e valor usam apenas o último pedido não pago; compras posteriores no mesmo evento retiram a pessoa deste indicador. Valor potencial não é faturamento nem previsão de venda.</p>
+            <div className="ordersTableWrap">
+              <table className="ordersDeskTable">
+                <thead><tr><th>Evento</th><th>Pessoas sem compra</th><th>Pedidos não pagos</th><th>Ingressos potenciais</th>{!ticketsOnly ? <th>Valor potencial (com taxas)</th> : null}</tr></thead>
+                <tbody>{lostOpportunities.map((row) => <tr key={row.eventId}>
+                  <td data-label="Evento">{row.eventTitle}</td>
+                  <td data-label="Pessoas sem compra">{row.people}</td>
+                  <td data-label="Pedidos não pagos">{row.orders}</td>
+                  <td data-label="Ingressos potenciais">{row.admissions}</td>
+                  {!ticketsOnly ? <td data-label="Valor potencial">{formatCurrency(row.potentialInCents)}</td> : null}
+                </tr>)}</tbody>
+              </table>
+              {!lostOpportunities.length ? <p className="muted">Nenhuma oportunidade perdida confirmada para estes filtros.</p> : null}
+            </div>
+          </section>
+        ) : null}
 
         <section className="ordersTablePanel" aria-label="Lista de pedidos">
           <div className="ordersTableHeader">

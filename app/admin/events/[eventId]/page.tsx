@@ -14,6 +14,7 @@ import { getLeadOriginBucket } from "@/features/tracking/tracking";
 import { formatCpf, formatCurrency } from "@/lib/format";
 import { getPublicEventUrl } from "@/lib/public-url";
 import { getAdmissionCount } from "@/features/tickets/admission-count";
+import { getLostOpportunities } from "@/features/orders/lost-opportunities";
 
 export const dynamic = "force-dynamic";
 
@@ -432,12 +433,13 @@ export default async function EventManagementPage({ params, searchParams }: Even
   const { eventId } = await params;
   await requireEventAccess(eventId);
   const query = searchParams ? await searchParams : {};
-  const [event, leadCaptureVisits, publicEventVisits, orderDemographics, refunds] = await Promise.all([
+  const [event, leadCaptureVisits, publicEventVisits, orderDemographics, refunds, lostOpportunities] = await Promise.all([
     getEventForManagement(eventId, admin.organizationId!, getAdminAllowedEventIds(admin)),
     countEventPageVisits(eventId, "LEAD_CAPTURE"),
     countEventPageVisits(eventId, "PUBLIC_EVENT"),
     getEventOrderDemographics(eventId, admin.organizationId!, getAdminAllowedEventIds(admin)),
-    getEventRefundSummary(eventId, admin.organizationId!, getAdminAllowedEventIds(admin))
+    getEventRefundSummary(eventId, admin.organizationId!, getAdminAllowedEventIds(admin)),
+    getLostOpportunities({ eventId }, admin.organizationId!, getAdminAllowedEventIds(admin))
   ]);
 
   if (!event) {
@@ -445,6 +447,7 @@ export default async function EventManagementPage({ params, searchParams }: Even
   }
 
   const capacity = getEventCapacity(event);
+  const lostOpportunity = lostOpportunities[0];
   const paidOrders = event.orders.map(order=>{const net=allocateOrderAmountsAfterRefund(order);return {...order,...net,subtotalInCents:net.totalInCents-net.serviceFeeInCents-net.cardInterestInCents};});
   const leads = event.leads;
   const totalLeads = event._count.leads;
@@ -668,6 +671,21 @@ export default async function EventManagementPage({ params, searchParams }: Even
               </div>
             </article>
           ))}
+        </section>
+
+        <section className="eventOverviewLostPanel" aria-label="Oportunidades de vendas perdidas">
+          <div>
+            <h2>Oportunidades de vendas perdidas</h2>
+            <p>Pessoas que geraram pedido, mas não pagaram nem compraram outro ingresso deste evento. Pedidos ainda dentro do prazo ficam de fora.</p>
+          </div>
+          <div className="eventOverviewLostMetrics">
+            <div><span>Pessoas sem compra</span><strong>{lostOpportunity?.people ?? 0}</strong></div>
+            <div><span>Pedidos não pagos</span><strong>{lostOpportunity?.orders ?? 0}</strong></div>
+            <div><span>Ingressos potenciais</span><strong>{lostOpportunity?.admissions ?? 0}</strong></div>
+            {canAccessArea(admin.role, "REPORTS") ? <div><span>Valor potencial (com taxas)</span><strong>{formatCurrency(lostOpportunity?.potentialInCents ?? 0)}</strong></div> : null}
+          </div>
+          <p>Uma pessoa conta uma vez. Para várias tentativas, o valor e os ingressos refletem só o último pedido não pago. Isto não é faturamento realizado.</p>
+          <Link href={`/admin/orders?eventId=${event.id}&status=PENDING_PAYMENT`}>Ver por período em Pedidos</Link>
         </section>
 
         <section className="eventOverviewSignalCard">
