@@ -647,7 +647,7 @@ export default async function EventPage({ params, searchParams }: EventPageProps
                   <p className="checkoutFootnote">
                     Você informará seus dados e concluirá o pedido na próxima etapa.
                   </p>
-                  {hasServiceFees ? <FeeExplanationButton /> : null}
+                  {hasServiceFees ? <FeeExplanationButton eventId={event.id} /> : null}
                 </>
               ) : (
                 <p className="checkoutFootnote">

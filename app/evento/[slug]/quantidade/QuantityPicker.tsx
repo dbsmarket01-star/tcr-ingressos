@@ -5,6 +5,7 @@ import { FeeExplanationButton } from "../FeeExplanationButton";
 import styles from "./quantity.module.css";
 
 type Props = {
+  eventId: string;
   lotName: string;
   min: number;
   max: number;
@@ -14,7 +15,7 @@ type Props = {
 
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
-export function QuantityPicker({ lotName, min, max, pricesByQuantity, checkoutPath }: Props) {
+export function QuantityPicker({ eventId, lotName, min, max, pricesByQuantity, checkoutPath }: Props) {
   const [quantity, setQuantity] = useState(min);
   const price = pricesByQuantity[quantity - min];
   const params = new URLSearchParams(checkoutPath.split("?")[1]);
@@ -38,7 +39,7 @@ export function QuantityPicker({ lotName, min, max, pricesByQuantity, checkoutPa
         <strong>{money.format(price.ticketsInCents / 100)}</strong>
       </div>
       <div className={styles.feeRow}>
-        <span className={styles.feeLabel}>Taxa de bilheteria <FeeExplanationButton variant="icon" /></span>
+        <span className={styles.feeLabel}>Taxa de bilheteria <FeeExplanationButton eventId={eventId} variant="icon" /></span>
         <strong>{money.format(price.feeInCents / 100)}</strong>
       </div>
       <div className={styles.grandTotal}>

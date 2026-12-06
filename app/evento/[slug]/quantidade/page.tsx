@@ -82,6 +82,7 @@ export default async function EventQuantityPage({ params, searchParams }: Props)
             {lot.description ? <p>{lot.description}</p> : null}
           </div>
           <QuantityPicker
+            eventId={event.id}
             lotName={lot.name}
             min={min}
             max={max}

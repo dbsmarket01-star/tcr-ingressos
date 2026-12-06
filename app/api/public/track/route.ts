@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false }, { status: 400 });
     }
 
-    if (pageType !== "LEAD_CAPTURE" && pageType !== "PUBLIC_EVENT") {
+    if (pageType !== "LEAD_CAPTURE" && pageType !== "PUBLIC_EVENT" && pageType !== "FEE_EXPLANATION") {
       return NextResponse.json({ ok: false }, { status: 400 });
     }
 

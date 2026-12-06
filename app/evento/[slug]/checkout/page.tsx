@@ -377,7 +377,7 @@ export default async function EventCheckoutPage({ params, searchParams }: Checko
                 <div>
                   <span className="checkoutFeeTotalLabel">
                     Taxa de bilheteria
-                    <FeeExplanationButton variant="icon" />
+                    <FeeExplanationButton eventId={event.id} variant="icon" />
                   </span>
                   <strong>{formatCurrency(displayedServiceFeeInCents)}</strong>
                 </div>
@@ -393,6 +393,7 @@ export default async function EventCheckoutPage({ params, searchParams }: Checko
                 <strong>{formatCurrency(couponPreview ? couponPreview.totalInCents : displayedTotalInCents)}</strong>
               </div>
             </div>
+            <p className="checkoutPriceAssurance">Este é o total no Pix, com a taxa de bilheteria incluída. No cartão, os juros de parcelamento serão mostrados antes de confirmar.</p>
             {event.couponsEnabled ? (
               <div className="checkoutCartCoupon">
                 <div>
@@ -438,11 +439,7 @@ export default async function EventCheckoutPage({ params, searchParams }: Checko
             <div className="checkoutPanelHeader">
               <span className="checkoutStepEyebrow">Etapa 2 de 2</span>
               <h2>Dados do comprador</h2>
-              <p>
-                Informe os dados de quem receberá {totalQrCodes > 1 ? "os QR Codes" : totalQuantity > 1 ? "os ingressos" : "o ingresso"}. Você poderá
-                revisar o pedido antes do pagamento.
-              </p>
-              <p>Não é necessário criar conta ou senha para comprar.</p>
+              <p>Informe os dados para receber {totalQrCodes > 1 ? "os QR Codes" : totalQuantity > 1 ? "os ingressos" : "o ingresso"} por e-mail. Não precisa criar conta.</p>
             </div>
 
             <form id="checkoutRegistrationForm" action={createCheckoutOrderAction} className="form checkoutRegistrationForm">
@@ -482,7 +479,7 @@ export default async function EventCheckoutPage({ params, searchParams }: Checko
                 {firstParam(query.google) && firstParam(query.google) !== "connected" ? (
                   <ErrorNotice message="Não foi possível preencher seus dados pelo Google. Você pode continuar a compra abaixo sem login ou senha." />
                 ) : null}
-                <p>Preencha os dados abaixo para seguir direto ao pagamento. O Google é opcional.</p>
+                <p>Preencha os dados ou continue com Google. Você revisará o pedido antes de pagar.</p>
                 <a
                   className="googleButton"
                   href={`/api/auth/google/start?returnTo=${encodeURIComponent(currentCheckoutPath)}`}

@@ -122,6 +122,7 @@ enum CouponStatus {
 enum EventPageVisitType {
   LEAD_CAPTURE
   PUBLIC_EVENT
+  FEE_EXPLANATION
 }
 
 enum LeadEmailCampaignStatus {
@@ -574,6 +575,7 @@ model EventPageVisit {
   visitedOn      String
   firstVisitedAt DateTime           @default(now())
   lastVisitedAt  DateTime           @updatedAt
+  interactions   Int                @default(0)
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 

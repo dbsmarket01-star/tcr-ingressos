@@ -36,17 +36,27 @@ export async function recordEventPageVisit(input: {
         visitedOn
       }
     },
-    update: {
-      lastVisitedAt: now
-    },
+    update: input.pageType === "FEE_EXPLANATION"
+      ? { lastVisitedAt: now, interactions: { increment: 1 } }
+      : { lastVisitedAt: now },
     create: {
       eventId,
       pageType: input.pageType,
       sessionKey,
       visitedOn,
-      firstVisitedAt: now
+      firstVisitedAt: now,
+      interactions: input.pageType === "FEE_EXPLANATION" ? 1 : 0
     }
   });
+}
+
+export async function getFeeExplanationStats(eventId: string) {
+  const stats = await prisma.eventPageVisit.aggregate({
+    where: { eventId, pageType: "FEE_EXPLANATION" },
+    _count: { id: true },
+    _sum: { interactions: true }
+  });
+  return { visitors: stats._count.id, opens: stats._sum.interactions ?? 0 };
 }
 
 export async function countEventPageVisits(eventId: string, pageType: EventPageVisitType) {

@@ -6,7 +6,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { EventSectionNav } from "@/components/admin/EventSectionNav";
 import { CopyButton } from "@/components/forms/CopyButton";
 import { ErrorNotice } from "@/components/ui/ErrorNotice";
-import { countEventPageVisits } from "@/features/analytics/page-visit.service";
+import { countEventPageVisits, getFeeExplanationStats } from "@/features/analytics/page-visit.service";
 import { canAccessArea, getAdminAllowedEventIds, requireEventAccess, requirePermission } from "@/features/auth/auth.service";
 import { duplicateEventAction, updateEventStatusAction } from "@/features/events/event.actions";
 import { getEventCapacity, getEventForManagement, getEventOrderDemographics } from "@/features/events/event.service";
@@ -433,13 +433,14 @@ export default async function EventManagementPage({ params, searchParams }: Even
   const { eventId } = await params;
   await requireEventAccess(eventId);
   const query = searchParams ? await searchParams : {};
-  const [event, leadCaptureVisits, publicEventVisits, orderDemographics, refunds, lostOpportunities] = await Promise.all([
+  const [event, leadCaptureVisits, publicEventVisits, orderDemographics, refunds, lostOpportunities, feeExplanationStats] = await Promise.all([
     getEventForManagement(eventId, admin.organizationId!, getAdminAllowedEventIds(admin)),
     countEventPageVisits(eventId, "LEAD_CAPTURE"),
     countEventPageVisits(eventId, "PUBLIC_EVENT"),
     getEventOrderDemographics(eventId, admin.organizationId!, getAdminAllowedEventIds(admin)),
     getEventRefundSummary(eventId, admin.organizationId!, getAdminAllowedEventIds(admin)),
-    getLostOpportunities({ eventId }, admin.organizationId!, getAdminAllowedEventIds(admin))
+    getLostOpportunities({ eventId }, admin.organizationId!, getAdminAllowedEventIds(admin)),
+    getFeeExplanationStats(eventId)
   ]);
 
   if (!event) {
@@ -684,6 +685,11 @@ export default async function EventManagementPage({ params, searchParams }: Even
             <div><span>Ingressos potenciais</span><strong>{lostOpportunity?.admissions ?? 0}</strong></div>
             {canAccessArea(admin.role, "REPORTS") ? <><div><span>Ingressos não convertidos</span><strong>{formatCurrency(lostOpportunity?.ticketPotentialInCents ?? 0)}</strong></div><div><span>Taxas potenciais</span><strong>{formatCurrency(lostOpportunity?.feePotentialInCents ?? 0)}</strong></div></> : null}
           </div>
+          <div className="eventOverviewLostMetrics">
+            <div><span>Visitantes por dia que abriram a explicação</span><strong>{feeExplanationStats.visitors}</strong></div>
+            <div><span>Aberturas da explicação</span><strong>{feeExplanationStats.opens}</strong></div>
+          </div>
+          <p>Contagem iniciada após esta atualização. Visitantes por dia usam um identificador anônimo do navegador; não representam pessoas identificadas pelo nome.</p>
           <p>Um contato conta uma vez. Compras posteriores retiram a oportunidade; pagamentos ainda pendentes ficam fora. Valores potenciais não são faturamento nem perda definitiva enquanto o evento aceitar compras.</p>
           <Link href={`/admin/orders?eventId=${event.id}&status=PENDING_PAYMENT`}>Ver por período em Pedidos</Link>
         </section>

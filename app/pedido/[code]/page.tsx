@@ -238,7 +238,7 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
         </nav>
       </header>
 
-      <section className="container orderGrid">
+      <section className={`container orderGrid${order.status === "PENDING_PAYMENT" ? " orderGridPending" : ""}`}>
         {paymentError ? (
           <section className="paymentErrorBanner" id="aviso-pagamento" role="alert" tabIndex={-1}>
             <div className="paymentErrorIcon" aria-hidden="true">
@@ -341,6 +341,16 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
               <strong>{order.event.title}</strong>
               <small>{eventHeroDate}</small>
             </div>
+            <div className="summaryLine">
+              <span>Ingressos</span>
+              <strong>{formatCurrency(order.subtotalInCents)}</strong>
+            </div>
+            {effectiveOrderServiceFeeInCents > 0 ? (
+              <div className="summaryLine">
+                <span>Taxa de bilheteria</span>
+                <strong>{formatCurrency(effectiveOrderServiceFeeInCents)}</strong>
+              </div>
+            ) : null}
             {order.discountInCents > 0 ? (
               <div className="summaryLine">
                 <span>Desconto</span>

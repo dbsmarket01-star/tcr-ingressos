@@ -13062,13 +13062,20 @@ img.brandLogo[src*="elo-conference-wordmark-white"] {
   color: #ffffff;
   cursor: pointer;
   display: inline-flex;
-  font-size: 11px;
+  font-size: 16px;
   font-weight: 900;
-  height: 18px;
+  height: 44px;
   justify-content: center;
   line-height: 1;
   padding: 0;
-  width: 18px;
+  width: 44px;
+  flex: 0 0 44px;
+}
+
+.checkoutFeeInfoButton:focus-visible,
+.feeExplanationClose:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 3px;
 }
 
 .checkoutFeeInfoButton:hover {
@@ -13096,12 +13103,16 @@ img.brandLogo[src*="elo-conference-wordmark-white"] {
   padding: 24px;
   position: relative;
   width: min(100%, 420px);
+  max-height: min(85vh, 640px);
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
 }
 
 .feeExplanationDialog h3 {
   font-size: 22px;
   line-height: 1.2;
-  margin: 0 32px 12px 0;
+  margin: 0 32px 0 0;
 }
 
 .feeExplanationDialog p {
@@ -16004,7 +16015,7 @@ body.operationTheme .loginBrandDark img.brandLogo[src*="elo-conference-wordmark-
   padding: 12px;
 }
 
-.checkoutCartTotal div {
+.checkoutCartTotal > div {
   align-items: center;
   display: flex;
   gap: 12px;
@@ -16020,12 +16031,12 @@ body.operationTheme .loginBrandDark img.brandLogo[src*="elo-conference-wordmark-
   color: var(--ink);
 }
 
-.checkoutCartTotal div:last-child {
+.checkoutCartTotal > div:last-child {
   border-top: 1px solid #d7e5df;
   padding-top: 8px;
 }
 
-.checkoutCartTotal div:last-child strong {
+.checkoutCartTotal > div:last-child strong {
   color: var(--brand-dark);
   font-size: 22px;
 }
@@ -26571,14 +26582,24 @@ small,
   padding: 16px;
 }
 
-.checkoutCartTotal div:last-child {
+.checkoutCartTotal > div:last-child {
   border-top-color: rgba(96, 116, 139, 0.16);
   margin-top: 2px;
   padding-top: 12px;
 }
 
-.checkoutCartTotal div:last-child strong {
+.checkoutCartTotal > div:last-child strong {
   font-size: 26px;
+}
+
+.checkoutPriceAssurance {
+  background: rgba(var(--brand-rgb), 0.07);
+  border: 1px solid rgba(var(--brand-rgb), 0.16);
+  border-radius: 12px;
+  color: #24523f !important;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 11px 13px;
 }
 
 .checkoutCartCoupon {
@@ -26816,6 +26837,72 @@ small,
   .checkoutCartPanel h1,
   .checkoutRegistrationPanel h2 {
     font-size: 26px;
+  }
+
+  .checkoutCartPanel {
+    gap: 12px;
+  }
+
+  .checkoutCartHeader {
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+
+  .checkoutCartItems {
+    gap: 8px;
+  }
+
+  .checkoutCartItem {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .checkoutCartTotal {
+    padding: 12px;
+  }
+
+  .checkoutRegistrationForm {
+    gap: 14px;
+  }
+
+  .checkoutRegistrationPanel .field input,
+  .checkoutRegistrationPanel .field select,
+  .checkoutRegistrationPanel .field textarea {
+    min-height: 52px;
+  }
+
+  .orderGridPending > .orderPaymentPanel {
+    order: 1;
+  }
+
+  .orderGridPending > .card {
+    order: 2;
+  }
+
+  .feeExplanationBackdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .feeExplanationDialog {
+    border-radius: 20px 20px 0 0;
+    max-height: calc(92dvh - env(safe-area-inset-bottom, 0px));
+    max-width: none;
+    padding: 26px 22px calc(22px + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+  }
+
+  .feeExplanationDialog h3 {
+    font-size: 21px;
+  }
+
+  .feeExplanationDialog p {
+    font-size: 15px;
+  }
+
+  .feeExplanationClose {
+    height: 44px;
+    width: 44px;
   }
 }
 

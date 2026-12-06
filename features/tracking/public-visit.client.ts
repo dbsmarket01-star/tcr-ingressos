@@ -47,7 +47,7 @@ export function getOrCreatePublicVisitorKey() {
 
 export function sendPublicPageVisit(input: {
   eventId: string;
-  pageType: "LEAD_CAPTURE" | "PUBLIC_EVENT";
+  pageType: "LEAD_CAPTURE" | "PUBLIC_EVENT" | "FEE_EXPLANATION";
 }) {
   if (typeof window === "undefined") {
     return;
