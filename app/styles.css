@@ -28522,6 +28522,12 @@ small,
   margin: 6px 0 0;
 }
 
+.ordersLostExportActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .ordersTableWrap {
   border: 1px solid #dfe7ea;
   border-radius: 14px;

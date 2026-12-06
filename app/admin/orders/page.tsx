@@ -648,7 +648,10 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                 <h2>Pedidos não convertidos até agora</h2>
                 <p>Pedidos encerrados sem pagamento, sem compra posterior identificada pelo mesmo CPF, telefone ou e-mail no mesmo evento.</p>
               </div>
-              <Link className="ordersSecondaryButton" href={`/admin/orders/lost-opportunities/export?${lostExportParams.toString()}`}>Baixar CSV</Link>
+              <div className="ordersLostExportActions">
+                <Link className="ordersSecondaryButton" href={`/admin/orders/lost-opportunities/export/pdf?${lostExportParams.toString()}`}>Exportar PDF</Link>
+                <Link className="ordersSecondaryButton" href={`/admin/orders/lost-opportunities/export?${lostExportParams.toString()}`}>Baixar CSV</Link>
+              </div>
             </div>
             <div className="ordersLostMetrics">
               <div><span>Contatos sem compra</span><strong>{lostTotals.people}</strong></div>
