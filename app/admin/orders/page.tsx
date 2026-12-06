@@ -442,14 +442,14 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const isRefundReport = params.status === "REFUNDED";
   const financialCopy = isRefundReport ? {totalTitle:"Valor estornado",totalDetail:"Estornos confirmados no período",subtotalTitle:"Ingressos estornados",subtotalDetail:"Valor de ingressos devolvido",serviceFeeTitle:"Taxas estornadas",serviceFeeDetail:"Parcela de taxa devolvida",cardInterestTitle:"Juros estornados",cardInterestDetail:"Parcela de juros devolvida"} : isPendingReport
     ? {
-        totalTitle: "Oportunidade total",
-        totalDetail: "Valor potencial pendente",
-        subtotalTitle: "Ingressos potenciais",
-        subtotalDetail: "Base dos ingressos pendentes",
-        serviceFeeTitle: "Taxa bilheteria potencial",
-        serviceFeeDetail: "Taxa prevista se pagar",
-        cardInterestTitle: "Juros cartão potencial",
-        cardInterestDetail: "Parcelamento previsto"
+        totalTitle: "Pendente em aberto",
+        totalDetail: "Somente pedidos ainda pendentes no filtro",
+        subtotalTitle: "Ingressos em aberto",
+        subtotalDetail: "Base dos pedidos ainda pendentes",
+        serviceFeeTitle: "Taxa em aberto",
+        serviceFeeDetail: "Taxa dos pedidos ainda pendentes",
+        cardInterestTitle: "Juros em aberto",
+        cardInterestDetail: "Parcelamento dos pedidos ainda pendentes"
       }
     : {
         totalTitle: "Faturamento total",
@@ -476,7 +476,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
             <div>
               <span>Total de pedidos</span>
               <strong>{summary.totalOrders}</strong>
-              <small>Todos os status</small>
+              <small>Pedidos no filtro</small>
             </div>
           </article>
           <article className="ordersSummaryCard">
@@ -536,6 +536,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
             </div>
           </article>) : null}
         </div>
+        {isPendingReport ? <p className="muted">Os cartões acima mostram apenas pedidos que continuam com status Pendente. O quadro abaixo inclui também tentativas vencidas ou canceladas do período, desde que a pessoa não tenha comprado para o mesmo evento.</p> : null}
 
         <section className="ordersFilterPanel" aria-label="Filtros de pedidos">
           <div className="ordersFilterHeader">
