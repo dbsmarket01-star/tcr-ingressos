@@ -3,6 +3,8 @@ import { OrdersEventFilter } from "@/components/admin/OrdersEventFilter";
 import Link from "next/link";
 import { OrdersDatePreset } from "@/components/admin/OrdersDatePreset";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { ErrorNotice } from "@/components/ui/ErrorNotice";
+import { cancelPendingOrderAction } from "@/features/orders/order.admin.actions";
 import { getAdminAllowedEventIds, requirePermission } from "@/features/auth/auth.service";
 import {
   getOrdersSummary,
@@ -61,6 +63,8 @@ type OrderSearchParams = {
   city?: string;
   state?: string;
   origin?: string;
+  canceled?: string;
+  orderError?: string;
 };
 
 type OrdersPageProps = {
@@ -470,6 +474,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       description="Gerencie pedidos gerados: pagos, pendentes, vencidos, cancelados ou estornados."
     >
       <section className="ordersDeskPage" aria-label="Gestão de pedidos">
+        {params.canceled ? <div className="successBox spacedSection" role="status">Pedido {params.canceled} cancelado. A disponibilidade foi atualizada.</div> : null}
+        {params.orderError ? <ErrorNotice message={params.orderError} className="spacedSection" /> : null}
         {admin.role === "OWNER" && !allowedEventIds ? <RefundSyncButton /> : null}
         {isRefundReport ? <p role="note">Período pela data do estorno registrada no Asaas (effectiveDate, com fallback para DONE/dateCreated), não pela data da compra. Estornos antigos sem essa informação usam a data de cancelamento registrada.</p> : null}
         <div className="ordersSummaryGrid">
@@ -713,6 +719,14 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                       {!ticketsOnly ? <><dt>Taxas</dt><dd>{breakdown.feeLines.map(fee => <p key={fee.label}>{fee.label}: {fee.value}</p>)}</dd></> : null}
                       <dt>Pagamento</dt><dd>{payment.title} · {payment.detail}</dd>
                     </dl>
+                    {order.status === "PENDING_PAYMENT" && !ticketsOnly ? <details className="ordersCancelControl">
+                      <summary>Cancelar pedido</summary>
+                      <form action={cancelPendingOrderAction}>
+                        <input type="hidden" name="orderCode" value={order.code} />
+                        <p>Confirme apenas se este pedido ainda não foi pago.</p>
+                        <button type="submit" className="secondaryButton">Confirmar cancelamento</button>
+                      </form>
+                    </details> : null}
                   </details>;
                 })}
               </div>
@@ -729,6 +743,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                     {!ticketsOnly ? <th>Taxas</th> : null}
                     <th>Status</th>
                     <th>Pagamento</th>
+                    {!ticketsOnly ? <th>Ações</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -794,6 +809,16 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
                           <strong>{payment.title}</strong>
                           <span>{payment.detail}</span>
                         </td>
+                        {!ticketsOnly ? <td data-label="Ações">
+                          {order.status === "PENDING_PAYMENT" ? <details className="ordersCancelControl">
+                            <summary>Cancelar pedido</summary>
+                            <form action={cancelPendingOrderAction}>
+                              <input type="hidden" name="orderCode" value={order.code} />
+                              <p>Confirme apenas se este pedido ainda não foi pago.</p>
+                              <button type="submit" className="secondaryButton">Confirmar cancelamento</button>
+                            </form>
+                          </details> : null}
+                        </td> : null}
                       </tr>
                     );
                   })}

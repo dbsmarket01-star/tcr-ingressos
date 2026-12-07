@@ -4,7 +4,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { ErrorNotice } from "@/components/ui/ErrorNotice";
 import { getAdminAllowedEventIds, requirePermission } from "@/features/auth/auth.service";
 import { getAdminOrderDetail } from "@/features/orders/order-detail.service";
-import { refundPaidOrderAction } from "@/features/orders/order.admin.actions";
+import { cancelPendingOrderAction, refundPaidOrderAction } from "@/features/orders/order.admin.actions";
 import { getPublicOrderUrl, getPublicTicketUrl } from "@/lib/public-url";
 import { formatCpf, formatCurrency, formatDateTime } from "@/lib/format";
 
@@ -116,6 +116,14 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Adm
             </button>
           </form>
         ) : null}
+        {order.status === "PENDING_PAYMENT" ? <details className="ordersCancelControl">
+          <summary>Cancelar pedido</summary>
+          <form action={cancelPendingOrderAction}>
+            <input type="hidden" name="orderCode" value={order.code} />
+            <p>O sistema confere o pagamento antes de cancelar e liberar uma reserva.</p>
+            <button className="secondaryButton" type="submit">Confirmar cancelamento</button>
+          </form>
+        </details> : null}
       </section>
 
       <section className="grid dashboardGrid">

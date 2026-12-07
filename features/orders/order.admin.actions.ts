@@ -37,6 +37,9 @@ export async function cancelPendingOrderAction(formData: FormData) {
 
   try {
     const result = await cancelPendingOrderByCode(orderCode, undefined, allowedEventIds, admin.organizationId);
+    if (!result.canceled) {
+      throw new Error("O pedido já mudou de status. Atualize a página.");
+    }
 
     await createAuditLog({
       adminUserId: admin.id,
@@ -52,12 +55,13 @@ export async function cancelPendingOrderAction(formData: FormData) {
     revalidatePath("/admin/events");
     revalidatePath("/admin/finance");
     revalidatePath("/admin/audit");
+    if (result.eventSlug) revalidatePath(`/evento/${result.eventSlug}`);
 
-    redirect(`/admin/orders?canceled=${encodeURIComponent(orderCode)}&released=${result.releasedQuantity}`);
   } catch (error) {
     const message = getFriendlyErrorMessage(error, "Não foi possível cancelar o pedido.");
     redirect(`/admin/orders?orderError=${encodeURIComponent(message)}`);
   }
+  redirect(`/admin/orders?canceled=${encodeURIComponent(orderCode)}`);
 }
 
 export async function refundPaidOrderAction(formData: FormData) {

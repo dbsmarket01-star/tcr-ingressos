@@ -7,7 +7,7 @@ vi.mock("@/features/payments/payment-organization-config", () => ({
     organization.slug === "tcr-ingressos" ? "ASAAS" : "SIMULATED"
 }));
 
-import { paymentAllowsOrderExpiration } from "@/features/orders/order-expiration-payment-guard";
+import { paymentAllowsManualCancellation, paymentAllowsOrderExpiration } from "@/features/orders/order-expiration-payment-guard";
 
 const now = new Date("2026-11-23T15:30:00Z");
 const order = {
@@ -76,4 +76,19 @@ it("preserves simulated checkout expiry without accepting another provider's cha
   const simulated = { ...order, payment: { provider: "SIMULATED" as const, status: "PENDING" as const, externalId: "sim_test" }, event: { organization: { slug: "test" } } };
   expect(await paymentAllowsOrderExpiration(simulated, now)).toBe(true);
   expect(await paymentAllowsOrderExpiration({ ...simulated, payment: { ...simulated.payment, externalId: "real_123" } }, now)).toBe(false);
+});
+
+it("permits manual cancellation before expiry only after charge-creation grace and provider search", async () => {
+  asaas.findPaymentsByOrderCode.mockResolvedValue([]);
+  const pending = {
+    ...order,
+    createdAt: new Date(now.getTime() - 3 * 60_000),
+    expiresAt: new Date(now.getTime() + 24 * 60 * 60_000),
+    payment: { provider: "SIMULATED" as const, status: "CREATED" as const, externalId: null }
+  };
+  expect(await paymentAllowsManualCancellation(pending, now)).toBe(true);
+  expect(asaas.findPaymentsByOrderCode).toHaveBeenCalledWith("TEST");
+  asaas.findPaymentsByOrderCode.mockClear();
+  expect(await paymentAllowsManualCancellation({ ...pending, createdAt: new Date(now.getTime() - 60_000) }, now)).toBe(false);
+  expect(asaas.findPaymentsByOrderCode).not.toHaveBeenCalled();
 });

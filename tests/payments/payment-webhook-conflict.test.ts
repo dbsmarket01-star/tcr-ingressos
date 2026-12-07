@@ -94,6 +94,34 @@ describe("payment webhook conflict handling", () => {
     });
   });
 
+  it("records payment after manual cancellation for review without consuming stock or issuing tickets", async () => {
+    const payment = {
+      id: "pay_canceled", orderId: "order_canceled", status: "CANCELED", amountInCents: 71160,
+      externalId: "asaas_canceled",
+      order: {
+        id: "order_canceled", code: "ING-CANCELED", eventId: "event_future", couponId: null,
+        status: "CANCELED", expiresAt: new Date(Date.now() + 86_400_000),
+        ticketsEmailSentAt: null, ticketsEmailStatus: null,
+        customer: { email: "buyer@example.com", name: "Buyer" },
+        items: [{ id: "item_canceled", lotId: "lot_shared", quantity: 4, admissionsPerUnit: 1, inventoryReserved: false, lotOptionId: null }],
+        event: {
+          title: "Evento futuro", startsAt: new Date(Date.now() + 86_400_000), endsAt: null, status: "PUBLISHED",
+          venueName: "Local", autoPurchaseApprovedEmailEnabled: true,
+          organization: { slug: "tcr-ingressos", name: "TCR", publicDomain: "tcringressos.app.br", adminDomain: "produtor.tcringressos.app.br", primaryColor: "#115533" }
+        }, orderSeats: [], tickets: []
+      }
+    };
+    prismaMock.$transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => Promise<unknown>) => callback(prismaMock as never));
+    prismaMock.payment.findFirst.mockResolvedValue(payment);
+    prismaMock.payment.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.payment.findUniqueOrThrow.mockResolvedValue({ ...payment, status: "APPROVED" });
+    const { handlePaymentWebhook } = await import("@/features/payments/payment.service");
+    await handlePaymentWebhook({ externalId: payment.externalId, status: "APPROVED", rawPayload: { id: payment.externalId, value: 711.6 } });
+    expect(prismaMock.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: { failureReason: "PAID_AFTER_CANCELLATION_REQUIRES_REVIEW" } }));
+    expect(prismaMock.ticket.create).not.toHaveBeenCalled();
+    expect(prismaMock.$executeRaw).not.toHaveBeenCalled();
+  });
+
   it("accepts the second paid closed camarote without issuing duplicate tickets or changing stock", async () => {
     const payment = {
       id: "pay_camarote_2",

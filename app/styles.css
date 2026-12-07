@@ -285,6 +285,13 @@
 }
 
 /* Central de conversas — layout aprovado */
+.ordersCancelControl { min-width: 150px; }
+.ordersCancelControl summary { color: #9f1239; cursor: pointer; font-size: 12px; font-weight: 800; list-style-position: inside; }
+.ordersCancelControl[open] { background: #fff7f7; border: 1px solid #fecdd3; border-radius: 10px; padding: 9px; }
+.ordersCancelControl form { display: grid; gap: 8px; margin-top: 8px; }
+.ordersCancelControl p { color: #6b2738; font-size: 12px; line-height: 1.35; margin: 0; }
+.ordersCancelControl button { min-height: 34px; white-space: normal; }
+
 .adminShell:has(.crmWhatsappPage) .adminMain { background: #f8fafc; padding: 22px 24px 24px; }
 .adminShell:has(.crmWhatsappPage) .adminHeader { display: none; }
 .crmWhatsappPage { color: #10172c; display: grid; gap: 16px; min-width: 0; }

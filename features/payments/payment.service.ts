@@ -1490,7 +1490,9 @@ export async function handlePaymentWebhook(payload: WebhookPayload) {
         const orderDeadlinePassed = payment.order.event.organization?.slug === "tcr-ingressos" &&
           payment.order.items.some((item) => item.inventoryReserved !== false) &&
           Boolean(payment.order.expiresAt && payment.order.expiresAt < paidAt);
-        let fulfillmentIssue = eventAlreadyOver
+        let fulfillmentIssue = payment.order.status === OrderStatus.CANCELED
+          ? "PAID_AFTER_CANCELLATION_REQUIRES_REVIEW"
+          : eventAlreadyOver
           ? "PAID_AFTER_EVENT_REQUIRES_REVIEW"
           : orderDeadlinePassed
             ? "PAID_AFTER_EXPIRY_REQUIRES_REVIEW"

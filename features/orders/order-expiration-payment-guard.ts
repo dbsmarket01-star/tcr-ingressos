@@ -5,6 +5,7 @@ import { getPaymentProviderNameForOrganization } from "@/features/payments/payme
 
 type ExpiringOrder = {
   code: string;
+  createdAt?: Date;
   expiresAt: Date | null;
   payment: {
     provider: PaymentProvider;
@@ -34,7 +35,7 @@ function isUnpaidCardCharge(charge: AsaasPaymentStatusResponse) {
 }
 
 /** A failed provider call must leave the reservation in place, never release it. */
-export async function paymentAllowsOrderExpiration(order: ExpiringOrder, now: Date): Promise<boolean> {
+async function paymentAllowsOrderClosure(order: ExpiringOrder, now: Date, manual: boolean): Promise<boolean> {
   if (!order.payment || order.payment.status === PaymentStatus.APPROVED) return false;
 
   const organization = order.event.organization;
@@ -61,7 +62,8 @@ export async function paymentAllowsOrderExpiration(order: ExpiringOrder, now: Da
   if (configuredProvider === "ASAAS") {
     // Allow an in-flight payment creation to finish before searching by the
     // immutable order reference. An unlinked charge must never be released.
-    if (!order.expiresAt || now.getTime() - order.expiresAt.getTime() < 2 * 60_000) return false;
+    if (manual ? (!order.createdAt || now.getTime() - order.createdAt.getTime() < 2 * 60_000)
+      : (!order.expiresAt || now.getTime() - order.expiresAt.getTime() < 2 * 60_000)) return false;
     const asaas = getAsaasProvider(organization);
     const charges = await asaas.findPaymentsByOrderCode(order.code);
     // Several charges may be one card installment plan or an ambiguous
@@ -75,4 +77,13 @@ export async function paymentAllowsOrderExpiration(order: ExpiringOrder, now: Da
   }
 
   return configuredProvider === "SIMULATED";
+}
+
+/** Manual cancellation can occur before expiry, but not during charge creation. */
+export function paymentAllowsManualCancellation(order: ExpiringOrder, now: Date): Promise<boolean> {
+  return paymentAllowsOrderClosure(order, now, true);
+}
+
+export function paymentAllowsOrderExpiration(order: ExpiringOrder, now: Date): Promise<boolean> {
+  return paymentAllowsOrderClosure(order, now, false);
 }

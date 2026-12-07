@@ -21,8 +21,8 @@ import { calculateAsaasSplitsForOrder, sumAsaasSplitsInCents } from "@/features/
 import { sendCartAbandonmentWhatsApp } from "@/features/whatsapp/whatsapp.service";
 import { isValidCpf, onlyDocumentDigits } from "@/lib/document-validation";
 import type { CheckoutOrderInput } from "./order.schema";
-import { paymentAllowsOrderExpiration } from "./order-expiration-payment-guard";
-import { effectiveOrderReservationMinutes, isUnreservedClosedCamarote } from "./order-reservation-policy";
+import { paymentAllowsManualCancellation, paymentAllowsOrderExpiration } from "./order-expiration-payment-guard";
+import { effectiveOrderReservationMinutes, isUnreservedClosedCamarote, isUnreservedTcrCamarote } from "./order-reservation-policy";
 import { effectiveLotMaxPerOrder, validateSorocabaOrderQuantity } from "./sorocaba-quantity-limit";
 
 const FALLBACK_ORDER_RESERVATION_MINUTES = 120;
@@ -367,6 +367,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
 
         let lotOption: { id: string; label: string } | null = null;
         const unreservedClosedCamarote = isUnreservedClosedCamarote(event.organization?.slug, lot.name, lot.admissionsPerUnit);
+        const unreservedCamarote = isUnreservedTcrCamarote(event.organization?.slug, lot.name);
 
         if (unreservedClosedCamarote && (selectedItems.length !== 1 || item.quantity !== 1 || selectedSeatIds.length)) {
           throw new Error("Compre um camarote fechado por pedido, sem outros ingressos.");
@@ -381,7 +382,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
             throw new Error(`Selecione um tipo disponível para ${lot.name}.`);
           }
 
-          lotOption = unreservedClosedCamarote
+          lotOption = unreservedCamarote
             ? await tx.ticketLotOption.findFirst({
                 where: { id: item.lotOptionId, lotId: lot.id, status: "ACTIVE", soldQuantity: 0, reservedQuantity: 0 },
                 select: { id: true, label: true }
@@ -402,9 +403,9 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
           throw new Error(`As vendas de ${lot.name} ja encerraram.`);
         }
 
-        const reservedRows = unreservedClosedCamarote
+        const reservedRows = unreservedCamarote
           ? await tx.ticketLot.count({
-              where: { id: lot.id, eventId: event.id, status: "ACTIVE", totalQuantity: { gt: lot.soldQuantity + lot.reservedQuantity } }
+              where: { id: lot.id, eventId: event.id, status: "ACTIVE", totalQuantity: { gte: lot.soldQuantity + lot.reservedQuantity + item.quantity } }
             })
           : await tx.$executeRaw`
               UPDATE "TicketLot"
@@ -444,7 +445,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
           cardInterestStartsAtInstallment: lot.cardInterestStartsAtInstallment,
           hasHotel: lot.hasHotel,
           admissionsPerUnit: Math.max(lot.admissionsPerUnit, 1),
-          inventoryReserved: !unreservedClosedCamarote,
+          inventoryReserved: !unreservedCamarote,
           totalInCents: lot.priceInCents * item.quantity
         });
 
@@ -539,7 +540,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput, organizatio
       );
       const totalInCents = roundedTotalInCents;
       const effectiveReservationMinutes = effectiveOrderReservationMinutes(event.organization?.slug, reservationMinutes);
-      // Closed camarotes hold no inventory while unpaid. Their existing Asaas
+      // TCR camarotes hold no inventory while unpaid. Their existing Asaas
       // charge may still be paid later; the first confirmed payment wins until
       // the event closes or the specific camarote is sold.
       const expiresAt = orderItems.every((item) => item.inventoryReserved === false)
@@ -1174,7 +1175,8 @@ export async function cancelPendingOrderByCode(
     },
     include: {
       items: true,
-      payment: true
+      payment: true,
+      event: { select: { slug: true, organization: { select: { id: true, slug: true, name: true } } } }
     }
   });
 
@@ -1182,22 +1184,41 @@ export async function cancelPendingOrderByCode(
     throw new Error("Pedido nao encontrado.");
   }
 
-  if (order.status !== OrderStatus.PENDING_PAYMENT && order.status !== OrderStatus.EXPIRED) {
-    throw new Error("Apenas pedidos pendentes ou expirados podem ser cancelados manualmente por aqui.");
+  if (order.status !== OrderStatus.PENDING_PAYMENT) {
+    throw new Error("Apenas pedidos pendentes podem ser cancelados manualmente por aqui.");
   }
 
   if (order.payment?.status === PaymentStatus.APPROVED || order.paidAt) {
     throw new Error("Pedido com pagamento aprovado exige fluxo de reembolso/cancelamento financeiro.");
   }
 
+  // Check the real charge before releasing inventory. An unlinked or uncertain
+  // charge must not be assumed unpaid solely from our local payment status.
+  if (!(await paymentAllowsManualCancellation(order, new Date()))) {
+    throw new Error("Pagamento em andamento ou não confirmado pelo Asaas. Confira antes de cancelar.");
+  }
+
   return prisma.$transaction(
     async (tx) => {
+      // Payment confirmation claims the Payment row first. Take the same lock
+      // order so a concurrent approval cannot be overwritten by cancellation.
+      if (order.payment) {
+        await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${order.payment.id} FOR UPDATE`;
+      }
+      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${order.id} FOR UPDATE`;
+      const current = await tx.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: { items: true, payment: true }
+      });
+      if (current.status !== OrderStatus.PENDING_PAYMENT || current.paidAt ||
+          current.payment?.status === PaymentStatus.APPROVED) {
+        throw new Error("O pedido recebeu pagamento ou mudou de status. Atualize a página antes de cancelar.");
+      }
       const updatedOrder = await tx.order.updateMany({
         where: {
-          id: order.id,
-          status: {
-            in: [OrderStatus.PENDING_PAYMENT, OrderStatus.EXPIRED]
-          }
+          id: current.id,
+          status: OrderStatus.PENDING_PAYMENT,
+          paidAt: null
         },
         data: {
           status: OrderStatus.CANCELED,
@@ -1214,8 +1235,8 @@ export async function cancelPendingOrderByCode(
 
       let releasedQuantity = 0;
 
-      if (order.status === OrderStatus.PENDING_PAYMENT) {
-        for (const item of order.items) {
+      if (current.status === OrderStatus.PENDING_PAYMENT) {
+        for (const item of current.items) {
           if (item.inventoryReserved === false) continue;
           await tx.$executeRaw`
             UPDATE "TicketLot"
@@ -1227,24 +1248,29 @@ export async function cancelPendingOrderByCode(
         }
       }
 
-      if (order.payment && order.payment.status !== PaymentStatus.APPROVED) {
-        await tx.payment.update({
+      if (current.payment) {
+        const canceledPayment = await tx.payment.updateMany({
           where: {
-            id: order.payment.id
+            id: current.payment.id,
+            status: { in: [PaymentStatus.CREATED, PaymentStatus.PENDING, PaymentStatus.FAILED, PaymentStatus.CANCELED] }
           },
           data: {
             status: PaymentStatus.CANCELED,
             failureReason: reason
           }
         });
+        if (canceledPayment.count !== 1) {
+          throw new Error("O pagamento mudou de status durante o cancelamento.");
+        }
       }
 
-      await updateHomeListStatusForOrder(tx, order.id, HomeListStatus.CANCELED);
-      await releaseSeatReservationsForOrder(tx, order.id, new Date());
+      await updateHomeListStatusForOrder(tx, current.id, HomeListStatus.CANCELED);
+      await releaseSeatReservationsForOrder(tx, current.id, new Date());
 
       return {
         canceled: true,
-        releasedQuantity
+        releasedQuantity,
+        eventSlug: order.event.slug
       };
     },
     {
