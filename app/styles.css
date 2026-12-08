@@ -17914,6 +17914,7 @@ body.operationTheme .loginBrandDark img.brandLogo[src*="elo-conference-wordmark-
 
 .publicInfoContent p {
   margin: 0;
+  white-space: pre-line;
 }
 
 .publicInfoContent a {
