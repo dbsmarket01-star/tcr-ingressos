@@ -167,7 +167,7 @@ export default async function EditEventPage({ params, searchParams }: EditEventP
           </label>
           <label className="field">
             <span>Descrição</span>
-            <textarea name="description" rows={5} defaultValue={event.description} placeholder="Opcional. Descreva o evento se quiser exibir esse bloco na página pública." />
+            <textarea name="description" rows={5} defaultValue={event.description} placeholder="Descreva o evento em parágrafos. Se houver setores, use SETORES e uma linha por setor." />
           </label>
           <label className="field">
             <span>Informações importantes</span>
@@ -175,9 +175,9 @@ export default async function EditEventPage({ params, searchParams }: EditEventP
               name="importantInfo"
               rows={5}
               defaultValue={event.importantInfo ?? ""}
-              placeholder="Classificação, duração, regras de entrada, doação solidária e observações essenciais."
+              placeholder={"Classificação: ...\nDuração aproximada: ...\nIngressos para crianças:\nAté 2 anos: ...\nDe 2 a 12 anos: ...\nAcima de 12 anos: ..."}
             />
-            <small>Esse conteúdo aparece na página pública abaixo da descrição do evento.</small>
+            <small>Uma informação por linha. Na página pública, cada informação aparece com sua própria bolinha; classificação, duração e faixas infantis vêm primeiro.</small>
           </label>
           <div className="mediaUploadGrid">
             <ImageUploadField

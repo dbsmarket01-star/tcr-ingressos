@@ -29,3 +29,7 @@ Regra solicitada pelo usuário em 17/10/2026: ao cadastrar, importar, duplicar, 
 - Verificar a sequência final no banco e na página pública, considerando a revalidação do cache, antes de informar que a alteração está concluída.
 
 A aplicação também normaliza a ordem ao salvar, reativar e duplicar lotes, com serialização por evento e proteção na leitura pública. Importações devem usar os serviços de lotes ou chamar `lockEventLotOrder` e `normalizeEventLotOrder` na mesma transação; não gravar posições diretamente sem essa validação.
+
+## Padrão de descrição dos eventos
+
+Regra solicitada em 15/12/2026: todos os eventos publicados e futuros devem seguir a mesma apresentação do primeiro print de referência: primeiro **Descrição do evento** em parágrafos (setores, quando houver, sob **SETORES** em linhas simples), depois **Informações importantes** com uma bolinha verde por informação. Mostrar classificação, duração, informações para crianças e cada faixa etária em itens próprios quando esses dados existirem; manter as demais regras particulares do evento. Não inventar classificação, duração, faixa etária ou condição comercial ausente. A normalização é compartilhada em `features/events/event-public-content.ts` e usada pela página pública `app/evento/[slug]/page.tsx`. Ao mudar o cadastro ou a renderização, conferir eventos antigos com formatos distintos e um novo evento em desktop e mobile. A skill `tcr-event-description-standard` detalha a preferência editorial.

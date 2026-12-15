@@ -73,7 +73,7 @@ export default async function NewEventPage({ searchParams }: NewEventPageProps) 
             <textarea
               name="description"
               rows={5}
-              placeholder="Opcional. Explique o evento, artistas, contexto e principais motivos para comprar."
+              placeholder="Apresente o evento em parágrafos. Se houver setores, use uma linha SETORES e descreva um setor por linha."
             />
           </label>
           <div className="mediaUploadGrid">
@@ -189,7 +189,8 @@ export default async function NewEventPage({ searchParams }: NewEventPageProps) 
           </div>
           <label className="field">
             <span>Informações importantes</span>
-            <textarea name="importantInfo" rows={4} placeholder="Regras, classificação, acesso..." />
+            <textarea name="importantInfo" rows={4} placeholder={"Classificação: ...\nDuração aproximada: ...\nIngressos para crianças:\nAté 2 anos: ...\nDe 2 a 12 anos: ...\nAcima de 12 anos: ..."} />
+            <small>Uma informação por linha. A página pública mostra uma bolinha para cada linha e organiza classificação, duração e faixas infantis primeiro.</small>
           </label>
           <label className="field">
             <span>WhatsApp de suporte</span>

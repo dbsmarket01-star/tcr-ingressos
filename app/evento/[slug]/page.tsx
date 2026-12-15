@@ -13,6 +13,7 @@ import { WhatsappFloatingButton } from "@/components/public/WhatsappFloatingButt
 import { getSiteEventWhatsappMessage } from "@/features/whatsapp/site-prefilled-message";
 import { ErrorNotice } from "@/components/ui/ErrorNotice";
 import { getCachedEventSeoBySlugInOrganization, getCachedPublicEventBySlugInOrganization } from "@/features/events/event.service";
+import { getEditorialSections, getImportantInfoTopics } from "@/features/events/event-public-content";
 import { A2_IMERGIDOS_ORGANIZATION_SLUG, getCurrentOrganizationContext } from "@/features/organizations/organization.service";
 import { effectiveLotMaxPerOrder } from "@/features/orders/sorocaba-quantity-limit";
 import { getCompanySettingsByOrganizationId } from "@/features/settings/company-settings.service";
@@ -149,32 +150,6 @@ function getTicketDescriptionTopics(description?: string | null) {
   return String(description ?? "")
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter(Boolean);
-}
-
-function getEditorialSections(value?: string | null) {
-  const sections: Array<{ heading?: string; paragraphs: string[]; items: string[] }> = [];
-  let current = { heading: undefined as string | undefined, paragraphs: [] as string[], items: [] as string[] };
-  for (const block of String(value ?? "").replace(/\r\n/g, "\n").split(/\n{2,}/)) {
-    for (const line of block.split("\n").map((part) => part.trim()).filter(Boolean)) {
-      if (/^(?:setores disponíveis|condições especiais|ingressos especiais|mesa|camarotes disponíveis):$/iu.test(line)) {
-        if (current.paragraphs.length || current.items.length) sections.push(current);
-        current = { heading: line.slice(0, -1), paragraphs: [], items: [] };
-      } else if (/^(?:✅|[•-]\s)/u.test(line)) {
-        current.items.push(line.replace(/^(?:✅\s*|[•-]\s+)/u, ""));
-      } else {
-        current.paragraphs.push(line);
-      }
-    }
-  }
-  if (current.paragraphs.length || current.items.length) sections.push(current);
-  return sections;
-}
-
-function getImportantInfoTopics(value?: string | null) {
-  return String(value ?? "")
-    .split(/\r?\n|(?<=\.)\s+/)
-    .map((topic) => topic.trim())
     .filter(Boolean);
 }
 
