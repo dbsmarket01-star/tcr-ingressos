@@ -475,7 +475,9 @@ export default async function Home({ searchParams }: HomePageProps) {
 
   const searchQuery = typeof query.q === "string" ? query.q.trim() : "";
   const normalizedSearchQuery = searchQuery.toLocaleLowerCase("pt-BR");
-  const allEvents = await listCachedPublishedEventShowcase(12, organizationContext.organization.id);
+  // Keep the public showcase and its search broad enough for a full event calendar.
+  // Cards lazy-load their banners, so events beyond the viewport do not download images immediately.
+  const allEvents = await listCachedPublishedEventShowcase(50, organizationContext.organization.id);
   const events = normalizedSearchQuery
     ? allEvents.filter((event) =>
         [event.title, event.venueName, event.city, event.state]
