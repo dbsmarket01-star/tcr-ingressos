@@ -69,6 +69,23 @@ const paymentOrganizationSelect = {
   name: true
 } as const;
 
+async function assertAccountOneReady(organizationId: string) {
+  const ledger = await prisma.financialLedgerAccount.findUnique({
+    where: { organizationId },
+    select: {
+      account1ProviderAccountId: true,
+      account1StartsOn: true,
+      account1OpeningCashInCents: true,
+    },
+  });
+  if (
+    !ledger?.account1ProviderAccountId ||
+    !ledger.account1StartsOn ||
+    ledger.account1OpeningCashInCents === null ||
+    !process.env.ASAAS_WEBHOOK_TOKEN_TCR_INGRESSOS_ACCOUNT_1?.trim()
+  ) throw new Error("A conta 1 do Asaas ainda não passou pela preparação financeira e do webhook.");
+}
+
 export type AsaasExternalPaymentSyncResult =
   | {
       handled: true;
@@ -390,6 +407,7 @@ export async function startPaymentForOrder(orderCode: string) {
   const totalTicketDiscountInCents = order.discountInCents + pixDiscountInCents;
   const isFeeFree = isFeeFreeOrganization(order.event.organization.slug, order.event.slug);
   const asaasAccountScope = getAsaasScopeForNewPayment(order.event.organization);
+  if (asaasAccountScope) await assertAccountOneReady(order.event.organizationId);
   const calculatedSplit = await buildAsaasSplitsForOrder(order.items, order.event.organizationId, {
     discountInCents: totalTicketDiscountInCents,
     requireTcrAccountOneSplits: Boolean(asaasAccountScope) && !isFeeFree
@@ -1069,6 +1087,7 @@ export async function payOrderWithAsaasCreditCard(input: CreditCardFormInput & {
 
   const isFeeFree = isFeeFreeOrganization(order.event.organization.slug, order.event.slug);
   const asaasAccountScope = getAsaasScopeForNewPayment(order.event.organization);
+  if (asaasAccountScope) await assertAccountOneReady(order.event.organizationId);
   const calculatedSplit = await buildAsaasSplitsForOrder(order.items, order.event.organizationId, {
     discountInCents: order.discountInCents,
     installments: input.installments,

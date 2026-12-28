@@ -26,7 +26,13 @@ import {
   statementKind,
   type FinancialSnapshot,
 } from "./reconciliation";
-import { fetchAsaasFinancialSnapshot } from "./asaas-source";
+import {
+  discoverAsaasWalletId,
+  fetchAsaasCurrentBalanceInCents,
+  fetchAsaasFinancialSnapshot,
+} from "./asaas-source";
+import { combineAsaasAccountSnapshots } from "./dual-asaas-source";
+import { TCR_ASAAS_ACCOUNT_1_SCOPE } from "@/features/payments/payment-organization-config";
 import { recordOrderFinancialState } from "./payment-ledger";
 
 export const openingSchema = z
@@ -87,6 +93,83 @@ async function ledgerSnapshot(tx: Tx, organizationId: string, date: string) {
   };
 }
 
+export async function prepareAsaasAccountOneLedger(
+  organizationId: string,
+  actorId: string,
+) {
+  const config = await prisma.financialLedgerAccount.findUniqueOrThrow({
+    where: { organizationId },
+  });
+  if (config.account1ProviderAccountId) return config;
+  if (process.env.TCR_ASAAS_ACCOUNT_1_NEW_SALES_ENABLED === "true")
+    throw new Error("ACCOUNT_1_SALES_ALREADY_ENABLED");
+  const organization = await prisma.organization.findFirstOrThrow({
+    where: { id: organizationId, slug: "tcr-ingressos" },
+  });
+  const existing = await prisma.payment.count({
+    where: {
+      provider: "ASAAS",
+      asaasAccountScope: TCR_ASAAS_ACCOUNT_1_SCOPE,
+      order: { event: { organizationId } },
+    },
+  });
+  if (existing) throw new Error("ACCOUNT_1_PAYMENTS_ALREADY_EXIST");
+  const startsOn = dayKey(new Date());
+  const accountId = await discoverAsaasWalletId(
+    organization,
+    fetch,
+    TCR_ASAAS_ACCOUNT_1_SCOPE,
+  );
+  if (accountId === config.providerAccountId)
+    throw new Error("ACCOUNT_1_EQUALS_LEGACY_ACCOUNT");
+  const snapshot = await fetchAsaasFinancialSnapshot(
+    organization,
+    { accountId, startDate: startsOn, endDate: startsOn },
+    fetch,
+    TCR_ASAAS_ACCOUNT_1_SCOPE,
+  );
+  const openingCashInCents = await fetchAsaasCurrentBalanceInCents(
+    organization,
+    TCR_ASAAS_ACCOUNT_1_SCOPE,
+  );
+  if (
+    snapshot.closingBalanceInCents !== null &&
+    snapshot.closingBalanceInCents !== openingCashInCents
+  ) throw new Error("ACCOUNT_1_BALANCE_CHANGED_DURING_CUTOVER");
+  return withLedgerTransaction(async (tx) => {
+    await lockAccount(tx, organizationId);
+    const current = await tx.financialLedgerAccount.findUniqueOrThrow({
+      where: { organizationId },
+    });
+    if (current.account1ProviderAccountId) return current;
+    const payments = await tx.payment.count({
+      where: {
+        provider: "ASAAS",
+        asaasAccountScope: TCR_ASAAS_ACCOUNT_1_SCOPE,
+        order: { event: { organizationId } },
+      },
+    });
+    if (payments) throw new Error("ACCOUNT_1_PAYMENTS_ALREADY_EXIST");
+    const updated = await tx.financialLedgerAccount.update({
+      where: { organizationId },
+      data: {
+        account1ProviderAccountId: accountId,
+        account1StartsOn: new Date(`${startsOn}T00:00:00-03:00`),
+        account1OpeningCashInCents: BigInt(openingCashInCents),
+        account1BaselineTransactions: snapshot.transactions.map((row) => row.id),
+        account1BaselineCharges: snapshot.charges
+          .filter((charge) => charge.paidDate && charge.paidDate <= startsOn)
+          .map((charge) => charge.id),
+      },
+    });
+    await audit(tx, organizationId, actorId, "ASAAS_ACCOUNT_1_CUTOVER_PREPARED", accountId,
+      `Asaas GET wallet, payments, financialTransactions and balance at ${startsOn}`,
+      { startsOn, openingCashInCents, baselineTransactions: snapshot.transactions.length },
+    );
+    return updated;
+  });
+}
+
 export async function reconcileDailyLedger(
   organizationId: string,
   actorId: string,
@@ -109,6 +192,33 @@ export async function reconcileDailyLedger(
       startDate: config.startsOn.toISOString().slice(0, 10),
       endDate: date,
     });
+    const account1Start = config.account1StartsOn
+      ? dayKey(config.account1StartsOn)
+      : null;
+    if (account1Start && date >= account1Start) {
+      if (
+        !config.account1ProviderAccountId ||
+        config.account1OpeningCashInCents === null ||
+        !Array.isArray(config.account1BaselineTransactions) ||
+        !Array.isArray(config.account1BaselineCharges)
+      ) throw new Error("ACCOUNT_1_CUTOVER_INCOMPLETE");
+      const account1 = await fetchAsaasFinancialSnapshot(
+        organization,
+        {
+          accountId: config.account1ProviderAccountId,
+          startDate: account1Start,
+          endDate: date,
+        },
+        fetch,
+        TCR_ASAAS_ACCOUNT_1_SCOPE,
+      );
+      source = combineAsaasAccountSnapshots(source, account1, {
+        startsOn: account1Start,
+        openingCashInCents: Number(config.account1OpeningCashInCents),
+        baselineTransactions: config.account1BaselineTransactions as string[],
+        baselineCharges: config.account1BaselineCharges as string[],
+      });
+    }
   } catch (error) {
     source = {
       accountId: config.providerAccountId,
@@ -153,9 +263,11 @@ export async function persistReconciliation(
       },
       include: { payment: true },
     });
-    // The configured snapshot belongs to the legacy wallet only. Never certify a
-    // TCR-wide closing while paid orders from account 1 are absent from it.
-    if (orders.some((order) => order.payment?.asaasAccountScope === "TCR_ACCOUNT_1")) {
+    // Never certify an account-1 sale without its independently checked source.
+    if (
+      orders.some((order) => order.payment?.asaasAccountScope === TCR_ASAAS_ACCOUNT_1_SCOPE) &&
+      !config.account1ProviderAccountId
+    ) {
       source.complete = false;
       if (!source.issues.includes("SECOND_ASAAS_ACCOUNT_NOT_RECONCILED")) {
         source.issues.push("SECOND_ASAAS_ACCOUNT_NOT_RECONCILED");

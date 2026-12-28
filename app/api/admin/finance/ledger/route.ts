@@ -10,6 +10,7 @@ import { entrySchema, centsSchema } from "@/features/finance/ledger/rules";
 import { correctLedgerEntry } from "@/features/finance/ledger/store";
 import {
   configureLedger,
+  prepareAsaasAccountOneLedger,
   openingSchema,
   reconcileDailyLedger,
   publishClosing,
@@ -23,6 +24,7 @@ const bodySchema = z.discriminatedUnion("operation", [
     .object({ operation: z.literal("configure"), opening: openingSchema })
     .strict(),
   z.object({ operation: z.literal("reconcile"), date: z.iso.date() }).strict(),
+  z.object({ operation: z.literal("prepare-account1") }).strict(),
   z
     .object({ operation: z.literal("publish"), closingId: z.string().min(1) })
     .strict(),
@@ -78,7 +80,7 @@ async function authorize() {
 export async function GET() {
   const admin = await authorize();
   if (!admin) return response({ error: "FORBIDDEN" }, 403);
-  const [closings, incidents] = await Promise.all([
+  const [closings, incidents, account] = await Promise.all([
     prisma.financialClosing.findMany({
       where: { organizationId: admin.organizationId },
       orderBy: { createdAt: "desc" },
@@ -89,8 +91,16 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 100,
     }),
+    prisma.financialLedgerAccount.findUnique({
+      where: { organizationId: admin.organizationId },
+      select: {
+        account1ProviderAccountId: true,
+        account1StartsOn: true,
+        account1OpeningCashInCents: true,
+      },
+    }),
   ]);
-  return response({ closings, incidents });
+  return response({ closings, incidents, account });
 }
 export async function POST(request: Request) {
   // Session-authenticated mutations must be same-origin; the cron has its own bearer-auth route.
@@ -110,6 +120,9 @@ export async function POST(request: Request) {
           admin.id,
           input.opening,
         );
+        break;
+      case "prepare-account1":
+        result = await prepareAsaasAccountOneLedger(admin.organizationId, admin.id);
         break;
       case "reconcile":
         result = await reconcileDailyLedger(

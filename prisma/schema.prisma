@@ -1718,6 +1718,11 @@ model FinancialLedgerAccount {
   openingProducerInCents    BigInt
   openingReceivablesInCents BigInt
   openingEvidence           String
+  account1ProviderAccountId  String?
+  account1StartsOn           DateTime?
+  account1OpeningCashInCents BigInt?
+  account1BaselineTransactions Json?
+  account1BaselineCharges    Json?
   createdBy                 String
   createdAt                 DateTime               @default(now())
   entries                   FinancialLedgerEntry[]

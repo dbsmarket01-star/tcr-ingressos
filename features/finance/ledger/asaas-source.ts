@@ -1,4 +1,5 @@
 import {
+  getAsaasConfigForAccountScope,
   getAsaasConfigForOrganization,
   type PaymentOrganizationContext,
 } from "@/features/payments/payment-organization-config";
@@ -33,8 +34,11 @@ async function asaasGet(
   path: string,
   params: Record<string, string> = {},
   fetcher: typeof fetch = fetch,
+  accountScope?: string | null,
 ) {
-  const config = getAsaasConfigForOrganization(organization);
+  const config = accountScope
+    ? getAsaasConfigForAccountScope(organization, accountScope)
+    : getAsaasConfigForOrganization(organization);
   if (!config.accessToken)
     throw new Error("ASAAS_RECONCILIATION_CREDENTIAL_MISSING");
   assertAsaasBase(config.apiUrl);
@@ -58,8 +62,9 @@ async function asaasGet(
 export async function discoverAsaasWalletId(
   organization: PaymentOrganizationContext,
   fetcher: typeof fetch = fetch,
+  accountScope?: string | null,
 ) {
-  const wallets = await asaasGet(organization, "wallets", {}, fetcher);
+  const wallets = await asaasGet(organization, "wallets", {}, fetcher, accountScope);
   const ids = (Array.isArray(wallets.data) ? wallets.data : [wallets])
     .map((value) => idOf(value))
     .filter((value): value is string => Boolean(value));
@@ -67,18 +72,33 @@ export async function discoverAsaasWalletId(
   return ids[0];
 }
 
+/** Balance is read-only and is used only to establish a cutover checkpoint. */
+export async function fetchAsaasCurrentBalanceInCents(
+  organization: PaymentOrganizationContext,
+  accountScope: string,
+  fetcher: typeof fetch = fetch,
+) {
+  const result = await asaasGet(organization, "finance/balance", {}, fetcher, accountScope);
+  if (typeof result.balance !== "number" || !Number.isFinite(result.balance))
+    throw new Error("ASAAS_BALANCE_UNAVAILABLE");
+  return money(result.balance);
+}
+
 /** Only GET is exposed. This adapter cannot execute a payout/refund or create a charge. */
 export async function fetchAsaasFinancialSnapshot(
   organization: PaymentOrganizationContext,
   input: { accountId: string; startDate: string; endDate: string },
   fetcher: typeof fetch = fetch,
+  accountScope?: string | null,
 ): Promise<FinancialSnapshot> {
-  const config = getAsaasConfigForOrganization(organization);
+  const config = accountScope
+    ? getAsaasConfigForAccountScope(organization, accountScope)
+    : getAsaasConfigForOrganization(organization);
   if (!config.accessToken)
     throw new Error("ASAAS_RECONCILIATION_CREDENTIAL_MISSING");
   assertAsaasBase(config.apiUrl);
   const get = async (path: string, params: Record<string, string> = {}) => {
-    return asaasGet(organization, path, params, fetcher);
+    return asaasGet(organization, path, params, fetcher, accountScope);
   };
   const wallets = await get("wallets");
   const walletIds = Array.isArray(wallets.data)
