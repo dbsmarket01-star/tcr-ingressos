@@ -389,8 +389,10 @@ export async function startPaymentForOrder(orderCode: string) {
   const pixDiscountInCents = capDiscountToPayableAmount(discountableTicketTotalInCents, order.pixDiscountInCents);
   const totalTicketDiscountInCents = order.discountInCents + pixDiscountInCents;
   const isFeeFree = isFeeFreeOrganization(order.event.organization.slug, order.event.slug);
+  const asaasAccountScope = getAsaasScopeForNewPayment(order.event.organization);
   const calculatedSplit = await buildAsaasSplitsForOrder(order.items, order.event.organizationId, {
-    discountInCents: totalTicketDiscountInCents
+    discountInCents: totalTicketDiscountInCents,
+    requireTcrAccountOneSplits: Boolean(asaasAccountScope) && !isFeeFree
   });
   const split = isFeeFree ? [] : calculatedSplit;
   const storedFeeSettings = await getCompanySettings(order.event.organizationId);
@@ -466,7 +468,6 @@ export async function startPaymentForOrder(orderCode: string) {
     };
   }
 
-  const asaasAccountScope = getAsaasScopeForNewPayment(order.event.organization);
   const provider = getPaymentProvider(order.event.organization, asaasAccountScope);
   const intent = await provider.createPaymentIntent({
     orderId: order.id,
@@ -1067,9 +1068,11 @@ export async function payOrderWithAsaasCreditCard(input: CreditCardFormInput & {
   }
 
   const isFeeFree = isFeeFreeOrganization(order.event.organization.slug, order.event.slug);
+  const asaasAccountScope = getAsaasScopeForNewPayment(order.event.organization);
   const calculatedSplit = await buildAsaasSplitsForOrder(order.items, order.event.organizationId, {
     discountInCents: order.discountInCents,
-    installments: input.installments
+    installments: input.installments,
+    requireTcrAccountOneSplits: Boolean(asaasAccountScope) && !isFeeFree
   });
   const split = isFeeFree ? [] : calculatedSplit;
   const storedFeeSettings = await getCompanySettings(order.event.organizationId);
@@ -1101,7 +1104,6 @@ export async function payOrderWithAsaasCreditCard(input: CreditCardFormInput & {
     return prisma.payment.findUniqueOrThrow({ where: { id: order.payment.id } });
   }
 
-  const asaasAccountScope = getAsaasScopeForNewPayment(order.event.organization);
   const asaas = getAsaasProvider(order.event.organization, asaasAccountScope);
   const intent = await asaas.createCreditCardPayment({
     orderId: order.id,

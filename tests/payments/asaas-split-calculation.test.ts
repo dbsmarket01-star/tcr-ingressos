@@ -1,6 +1,6 @@
 import { SplitRuleType } from "@prisma/client";
 import { describe, expect, it } from "vitest";
-import { calculateAsaasSplitsForOrder } from "@/features/payments/asaas-split.service";
+import { assertRequiredTcrAccountOneSplits, calculateAsaasSplitsForOrder } from "@/features/payments/asaas-split.service";
 
 const rules = [
   { walletId: "diego", type: SplitRuleType.PERCENTAGE, percentageBps: 1000, fixedValueInCents: null },
@@ -9,6 +9,17 @@ const rules = [
 ];
 
 describe("Asaas split calculation", () => {
+  it("requires Diego, Pietro/EventPay and Lucas before routing a sale to account 1", () => {
+    const active = [
+      { name: "Diego", walletId: "c01427e4-a9b7-404c-8c20-999b2248188c", type: SplitRuleType.PERCENTAGE, percentageBps: 750, fixedValueInCents: null },
+      { name: "Pietro", walletId: "cdfd3f5f-8006-414e-a986-b4275a65d455", type: SplitRuleType.PERCENTAGE, percentageBps: 750, fixedValueInCents: null },
+      { name: "Lucas", walletId: "63d7a7b4-757b-4f9e-9c57-11eef1e5f20b", type: SplitRuleType.FIXED_PER_TICKET, percentageBps: null, fixedValueInCents: 150 }
+    ];
+    expect(() => assertRequiredTcrAccountOneSplits(active)).not.toThrow();
+    expect(() => assertRequiredTcrAccountOneSplits(active.slice(0, 2))).toThrow("SPLIT_RECIPIENTS_ACCOUNT_1_INVALID");
+    expect(() => assertRequiredTcrAccountOneSplits([{ ...active[0], walletId: active[1].walletId }, ...active.slice(1)])).toThrow("SPLIT_RECIPIENTS_ACCOUNT_1_INVALID");
+  });
+
   it("turns ticket percentages into fixed values outside the total charge", () => {
     expect(calculateAsaasSplitsForOrder([{ quantity: 1, totalInCents: 10000 }], rules)).toEqual([
       { walletId: "diego", fixedValue: 10 },

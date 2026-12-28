@@ -29,10 +29,34 @@ function fixedValueForRule(type: SplitRuleType, fixedValueInCents: number | null
   return undefined;
 }
 
+export function assertRequiredTcrAccountOneSplits(rules: Array<{
+  name: string;
+  walletId: string;
+  type: SplitRuleType;
+  percentageBps: number | null;
+  fixedValueInCents: number | null;
+}>) {
+  const recipients = new Map(rules.map((rule) => [rule.name.trim().toLowerCase(), rule]));
+  const diego = recipients.get("diego");
+  const pietro = recipients.get("pietro") ?? recipients.get("eventpay");
+  const lucas = recipients.get("lucas");
+  const selected = [diego, pietro, lucas];
+  if (
+    rules.length !== 3 || selected.some((rule) => !rule) ||
+    new Set(selected.map((rule) => rule?.walletId)).size !== 3 ||
+    selected.some((rule) => !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(rule?.walletId ?? "")) ||
+    diego?.type !== "PERCENTAGE" || !diego.percentageBps ||
+    pietro?.type !== "PERCENTAGE" || !pietro.percentageBps ||
+    lucas?.type !== "FIXED_PER_TICKET" || !lucas.fixedValueInCents
+  ) {
+    throw new Error("SPLIT_RECIPIENTS_ACCOUNT_1_INVALID");
+  }
+}
+
 export async function buildAsaasSplitsForOrder(
   items: OrderItemForSplit[],
   organizationId?: string | null,
-  options?: { discountInCents?: number; installments?: number }
+  options?: { discountInCents?: number; installments?: number; requireTcrAccountOneSplits?: boolean }
 ): Promise<AsaasSplit[] | undefined> {
   const resolvedOrganizationId = organizationId || (await getDefaultOrganizationId());
   const rules = await prisma.paymentSplitRule.findMany({
@@ -42,6 +66,10 @@ export async function buildAsaasSplitsForOrder(
     },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }]
   });
+
+  if (options?.requireTcrAccountOneSplits) {
+    assertRequiredTcrAccountOneSplits(rules);
+  }
 
   return calculateAsaasSplitsForOrder(items, rules, options);
 }
