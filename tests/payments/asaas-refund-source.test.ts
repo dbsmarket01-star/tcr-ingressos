@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 vi.mock("@/features/payments/payment-organization-config", () => ({
-  getAsaasConfigForOrganization: () => ({
+  getAsaasConfigForAccountScope: () => ({
     apiUrl: "https://api.asaas.com/v3",
     accessToken: "test-secret",
   }),

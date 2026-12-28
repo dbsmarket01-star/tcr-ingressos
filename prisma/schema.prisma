@@ -1191,6 +1191,8 @@ model Payment {
   id                     String                 @id @default(cuid())
   orderId                String                 @unique
   provider               PaymentProvider        @default(SIMULATED)
+  // Null means the original Asaas account; keep it for payments created before the cutover.
+  asaasAccountScope      String?
   status                 PaymentStatus          @default(CREATED)
   externalId             String?
   checkoutUrl            String?
@@ -1208,6 +1210,7 @@ model Payment {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([provider, externalId])
+  @@index([provider, asaasAccountScope])
   @@index([externalId])
   @@index([status])
   @@index([status, updatedAt])

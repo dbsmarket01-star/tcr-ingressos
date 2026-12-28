@@ -1,6 +1,7 @@
 import { DEFAULT_ORGANIZATION_SLUG } from "@/features/organizations/organization.service";
 
 const A2_IMERGIDOS_ORGANIZATION_SLUG = "a2-imergidos";
+export const TCR_ASAAS_ACCOUNT_1_SCOPE = "TCR_ACCOUNT_1";
 
 export type PaymentOrganizationContext = {
   id?: string | null;
@@ -207,6 +208,46 @@ export function getAsaasConfigForOrganization(organization?: PaymentOrganization
     allowGlobalAsaasSplit: allowGlobalSplit,
     organizationEnvSuffix: getPaymentOrganizationEnvSuffix(organization)
   };
+}
+
+/** Only newly created TCR charges may use account 1. Existing charges retain their origin. */
+export function getAsaasScopeForNewPayment(organization?: PaymentOrganizationContext | null) {
+  return organization?.slug === DEFAULT_ORGANIZATION_SLUG &&
+    process.env.TCR_ASAAS_ACCOUNT_1_NEW_SALES_ENABLED === "true"
+    ? TCR_ASAAS_ACCOUNT_1_SCOPE
+    : null;
+}
+
+export function getAsaasConfigForAccountScope(
+  organization?: PaymentOrganizationContext | null,
+  scope?: string | null
+): AsaasOrganizationConfig {
+  const legacy = getAsaasConfigForOrganization(organization);
+  if (!scope) return legacy;
+  if (scope !== TCR_ASAAS_ACCOUNT_1_SCOPE || organization?.slug !== DEFAULT_ORGANIZATION_SLUG) {
+    throw new Error("Conta Asaas não reconhecida para esta bilheteria.");
+  }
+  const accessToken = process.env.ASAAS_API_KEY_TCR_INGRESSOS_ACCOUNT_1?.trim();
+  if (!accessToken) throw new Error("Chave da conta 1 do Asaas não configurada.");
+  return { ...legacy, accessToken, apiKeyEnvName: "ASAAS_API_KEY_TCR_INGRESSOS_ACCOUNT_1" };
+}
+
+export function getAsaasScopesForRecovery(organization?: PaymentOrganizationContext | null) {
+  return organization?.slug === DEFAULT_ORGANIZATION_SLUG &&
+    process.env.ASAAS_API_KEY_TCR_INGRESSOS_ACCOUNT_1?.trim()
+    ? [null, TCR_ASAAS_ACCOUNT_1_SCOPE] as const
+    : [null] as const;
+}
+
+export function getAsaasWebhookTokensForOrganization(organization?: PaymentOrganizationContext | null) {
+  const tokens = new Set<string>();
+  const legacy = getAsaasWebhookTokenForOrganization(organization).value?.trim();
+  if (legacy) tokens.add(legacy);
+  if (organization?.slug === DEFAULT_ORGANIZATION_SLUG) {
+    const account1 = process.env.ASAAS_WEBHOOK_TOKEN_TCR_INGRESSOS_ACCOUNT_1?.trim();
+    if (account1) tokens.add(account1);
+  }
+  return [...tokens];
 }
 
 export function getAsaasWebhookTokenForOrganization(organization?: PaymentOrganizationContext | null) {

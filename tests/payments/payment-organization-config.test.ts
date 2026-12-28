@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getAsaasConfigForOrganization } from "@/features/payments/payment-organization-config";
+import {
+  getAsaasConfigForAccountScope,
+  getAsaasConfigForOrganization,
+  getAsaasScopeForNewPayment,
+  getAsaasScopesForRecovery,
+  getAsaasWebhookTokensForOrganization,
+  TCR_ASAAS_ACCOUNT_1_SCOPE,
+} from "@/features/payments/payment-organization-config";
 
 describe("payment organization config", () => {
   afterEach(() => {
@@ -58,5 +65,29 @@ describe("payment organization config", () => {
     expect(config.apiKeyEnvName).toBe("ASAAS_API_KEY");
     expect(config.allowGlobalAsaasSplit).toBe(false);
     expect(config.organizationEnvSuffix).toBe("A2_IMERGIDOS");
+  });
+
+  it("routes only new TCR payments to account 1 when explicitly enabled", () => {
+    const tcr = { slug: "tcr-ingressos", name: "TCR Ingressos" };
+    const other = { slug: "a2-imergidos", name: "A2 Imergidos" };
+    vi.stubEnv("ASAAS_API_KEY_TCR_INGRESSOS", "legacy-key");
+    vi.stubEnv("ASAAS_API_KEY_TCR_INGRESSOS_ACCOUNT_1", "account-1-key");
+    vi.stubEnv("TCR_ASAAS_ACCOUNT_1_NEW_SALES_ENABLED", "false");
+    expect(getAsaasScopeForNewPayment(tcr)).toBeNull();
+    vi.stubEnv("TCR_ASAAS_ACCOUNT_1_NEW_SALES_ENABLED", "true");
+    expect(getAsaasScopeForNewPayment(tcr)).toBe(TCR_ASAAS_ACCOUNT_1_SCOPE);
+    expect(getAsaasScopeForNewPayment(other)).toBeNull();
+    expect(getAsaasConfigForAccountScope(tcr).accessToken).toBe("legacy-key");
+    expect(getAsaasConfigForAccountScope(tcr, TCR_ASAAS_ACCOUNT_1_SCOPE).accessToken).toBe("account-1-key");
+    expect(getAsaasScopesForRecovery(tcr)).toEqual([null, TCR_ASAAS_ACCOUNT_1_SCOPE]);
+    expect(() => getAsaasConfigForAccountScope(other, TCR_ASAAS_ACCOUNT_1_SCOPE)).toThrow();
+  });
+
+  it("accepts both TCR webhook secrets without changing another bilheteria", () => {
+    const tcr = { slug: "tcr-ingressos", name: "TCR Ingressos" };
+    vi.stubEnv("ASAAS_WEBHOOK_TOKEN_TCR_INGRESSOS", "legacy-token");
+    vi.stubEnv("ASAAS_WEBHOOK_TOKEN_TCR_INGRESSOS_ACCOUNT_1", "account-1-token");
+    expect(getAsaasWebhookTokensForOrganization(tcr)).toEqual(["legacy-token", "account-1-token"]);
+    expect(getAsaasWebhookTokensForOrganization({ slug: "a2-imergidos" })).not.toContain("account-1-token");
   });
 });

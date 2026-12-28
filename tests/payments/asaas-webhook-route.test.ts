@@ -23,7 +23,10 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 vi.mock("@/features/payments/payment-organization-config", () => ({
-  getAsaasWebhookTokenForOrganization: getAsaasWebhookTokenForOrganizationMock
+  getAsaasWebhookTokensForOrganization: (organization: unknown) => {
+    const token = getAsaasWebhookTokenForOrganizationMock(organization);
+    return token?.value ? [token.value] : [];
+  }
 }));
 
 function createAsaasRequest(token: string) {

@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const asaas = vi.hoisted(() => ({ getPayment: vi.fn(), deletePayment: vi.fn(), findPaymentsByOrderCode: vi.fn() }));
 vi.mock("@/features/payments/payment-provider", () => ({ getAsaasProvider: () => asaas }));
 vi.mock("@/features/payments/payment-organization-config", () => ({
+  getAsaasScopesForRecovery: () => [null],
   getPaymentProviderNameForOrganization: (organization: { slug?: string }) =>
     organization.slug === "tcr-ingressos" ? "ASAAS" : "SIMULATED"
 }));

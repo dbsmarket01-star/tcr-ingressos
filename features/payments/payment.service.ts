@@ -28,8 +28,9 @@ import {
   isFeeFreeOrganization
 } from "@/features/pricing/organization-pricing-policy";
 import { getAsaasProvider, getPaymentProvider } from "./payment-provider";
+import type { AsaasPaymentStatusResponse } from "./payment-provider";
 import type { PaymentOrganizationContext } from "./payment-organization-config";
-import { getPaymentProviderNameForOrganization } from "./payment-organization-config";
+import { getAsaasScopeForNewPayment, getAsaasScopesForRecovery, getPaymentProviderNameForOrganization } from "./payment-organization-config";
 import type { CreditCardPaymentInput as CreditCardFormInput } from "./credit-card.schema";
 
 type WebhookPayload = {
@@ -465,7 +466,8 @@ export async function startPaymentForOrder(orderCode: string) {
     };
   }
 
-  const provider = getPaymentProvider(order.event.organization);
+  const asaasAccountScope = getAsaasScopeForNewPayment(order.event.organization);
+  const provider = getPaymentProvider(order.event.organization, asaasAccountScope);
   const intent = await provider.createPaymentIntent({
     orderId: order.id,
     orderCode: order.code,
@@ -483,6 +485,7 @@ export async function startPaymentForOrder(orderCode: string) {
     where: { id: orderPayment.id },
     data: {
       provider: intent.provider,
+      asaasAccountScope: intent.provider === "ASAAS" ? asaasAccountScope : null,
       externalId: intent.externalId,
       checkoutUrl: intent.checkoutUrl || null,
       pixQrCodeImage: intent.pixQrCodeImage || null,
@@ -626,7 +629,7 @@ export async function syncAsaasPaymentByOrderCode(orderCode: string) {
     throw new Error("Este pedido nao usa Asaas.");
   }
 
-  const asaas = getAsaasProvider(order.event.organization);
+  const asaas = getAsaasProvider(order.event.organization, order.payment.asaasAccountScope);
   const payment = await asaas.getPayment(order.payment.externalId);
 
   return handlePaymentWebhook({
@@ -671,7 +674,7 @@ export async function syncAsaasPaymentByExternalId(externalId: string) {
     } satisfies AsaasExternalPaymentSyncResult;
   }
 
-  const asaas = getAsaasProvider(localPayment.order.event.organization);
+  const asaas = getAsaasProvider(localPayment.order.event.organization, localPayment.asaasAccountScope);
   const payment = await asaas.getPayment(externalId);
 
   const result = await handlePaymentWebhook({
@@ -747,8 +750,14 @@ export async function recoverUnlinkedAsaasPayment(orderCode: string) {
 
   if (getPaymentProviderNameForOrganization(order.event.organization) !== "ASAAS") return false;
 
-  const asaas = getAsaasProvider(order.event.organization);
-  const charges = await asaas.findPaymentsByOrderCode(orderCode);
+  const matches: Array<{ scope: string | null; charges: AsaasPaymentStatusResponse[] }> = [];
+  for (const scope of getAsaasScopesForRecovery(order.event.organization)) {
+    // A failed lookup must stop the checkout: skipping an account could charge twice.
+    const charges = await getAsaasProvider(order.event.organization, scope).findPaymentsByOrderCode(orderCode);
+    if (charges.length) matches.push({ scope, charges });
+  }
+  if (matches.length > 1) throw new Error(`Cobranças em duas contas Asaas para ${orderCode}.`);
+  const charges = matches[0]?.charges || [];
   if (charges.length === 0) return false;
 
   // Several rows are valid only for one complete card installment plan. Two
@@ -780,6 +789,7 @@ export async function recoverUnlinkedAsaasPayment(orderCode: string) {
       where: { id: order.payment!.id, provider: "SIMULATED", externalId: null },
       data: {
         provider: "ASAAS",
+        asaasAccountScope: matches[0].scope,
         externalId: charges[0].id,
         status: order.status === OrderStatus.PENDING_PAYMENT ? PaymentStatus.PENDING : order.payment!.status,
         amountInCents,
@@ -918,7 +928,7 @@ export async function reconcileAsaasPayments(
         await wait(requestDelayMs);
       }
 
-      const asaas = getAsaasProvider(localPayment.order.event.organization);
+      const asaas = getAsaasProvider(localPayment.order.event.organization, localPayment.asaasAccountScope);
       const remotePayment = await asaas.getPayment(externalId);
       const nextStatus = mapAsaasPaymentStatus(remotePayment.status);
 
@@ -1091,7 +1101,8 @@ export async function payOrderWithAsaasCreditCard(input: CreditCardFormInput & {
     return prisma.payment.findUniqueOrThrow({ where: { id: order.payment.id } });
   }
 
-  const asaas = getAsaasProvider(order.event.organization);
+  const asaasAccountScope = getAsaasScopeForNewPayment(order.event.organization);
+  const asaas = getAsaasProvider(order.event.organization, asaasAccountScope);
   const intent = await asaas.createCreditCardPayment({
     orderId: order.id,
     orderCode: order.code,
@@ -1120,6 +1131,7 @@ export async function payOrderWithAsaasCreditCard(input: CreditCardFormInput & {
     where: { id: order.payment.id },
     data: {
       provider: intent.provider,
+      asaasAccountScope,
       externalId: intent.externalId,
       status: intent.status === "APPROVED" ? PaymentStatus.PENDING : PaymentStatus.PENDING,
       amountInCents: cardTotalInCents,

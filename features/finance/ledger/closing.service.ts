@@ -153,6 +153,14 @@ export async function persistReconciliation(
       },
       include: { payment: true },
     });
+    // The configured snapshot belongs to the legacy wallet only. Never certify a
+    // TCR-wide closing while paid orders from account 1 are absent from it.
+    if (orders.some((order) => order.payment?.asaasAccountScope === "TCR_ACCOUNT_1")) {
+      source.complete = false;
+      if (!source.issues.includes("SECOND_ASAAS_ACCOUNT_NOT_RECONCILED")) {
+        source.issues.push("SECOND_ASAAS_ACCOUNT_NOT_RECONCILED");
+      }
+    }
     for (const order of orders) await recordOrderFinancialState(tx, order.id);
     for (const row of source.transactions) {
       const type = statementKind(row);

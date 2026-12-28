@@ -1,6 +1,7 @@
 import { PaymentProvider as PrismaPaymentProvider } from "@prisma/client";
 import {
   getAsaasConfigForOrganization,
+  getAsaasConfigForAccountScope,
   getPaymentProviderNameForOrganization,
   type AsaasOrganizationConfig,
   type PaymentOrganizationContext
@@ -476,7 +477,7 @@ export class AsaasPaymentProvider implements PaymentProvider {
   }
 }
 
-export function getPaymentProvider(organization?: PaymentOrganizationContext | null) {
+export function getPaymentProvider(organization?: PaymentOrganizationContext | null, asaasAccountScope?: string | null) {
   const provider = getPaymentProviderNameForOrganization(organization);
 
   if (provider === "MERCADO_PAGO") {
@@ -484,7 +485,7 @@ export function getPaymentProvider(organization?: PaymentOrganizationContext | n
   }
 
   if (provider === "ASAAS") {
-    return new AsaasPaymentProvider(getAsaasConfigForOrganization(organization));
+    return new AsaasPaymentProvider(getAsaasConfigForAccountScope(organization, asaasAccountScope));
   }
 
   return new SimulatedPaymentProvider();
@@ -494,6 +495,6 @@ export function getMercadoPagoProvider() {
   return new MercadoPagoCheckoutProProvider();
 }
 
-export function getAsaasProvider(organization?: PaymentOrganizationContext | null) {
-  return new AsaasPaymentProvider(getAsaasConfigForOrganization(organization));
+export function getAsaasProvider(organization?: PaymentOrganizationContext | null, asaasAccountScope?: string | null) {
+  return new AsaasPaymentProvider(getAsaasConfigForAccountScope(organization, asaasAccountScope));
 }

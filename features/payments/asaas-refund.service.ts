@@ -26,6 +26,7 @@ export async function inspectAsaasRefund(
   const charges = await fetchAsaasRefundCharges(
     payment.order.event.organization,
     payment.externalId,
+    payment.asaasAccountScope,
   );
   const decision = evaluateAsaasRefund(
     charges,

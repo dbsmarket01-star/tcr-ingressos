@@ -5,7 +5,7 @@ import {
   recoverUnlinkedAsaasPayment,
   syncAsaasPaymentByExternalId
 } from "@/features/payments/payment.service";
-import { getAsaasWebhookTokenForOrganization } from "@/features/payments/payment-organization-config";
+import { getAsaasWebhookTokensForOrganization } from "@/features/payments/payment-organization-config";
 import type { PaymentOrganizationContext } from "@/features/payments/payment-organization-config";
 import { prisma } from "@/lib/prisma";
 
@@ -104,11 +104,7 @@ async function getConfiguredAsaasWebhookTokens() {
   });
 
   for (const organization of organizations) {
-    const token = getAsaasWebhookTokenForOrganization(organization).value?.trim();
-
-    if (token) {
-      tokens.add(token);
-    }
+    for (const token of getAsaasWebhookTokensForOrganization(organization)) tokens.add(token);
   }
 
   return [...tokens];
@@ -120,8 +116,8 @@ async function isValidAsaasWebhook(
   url: URL,
   organization?: PaymentOrganizationContext | null
 ) {
-  const scopedToken = getAsaasWebhookTokenForOrganization(organization).value;
-  const expectedTokens = scopedToken ? [scopedToken] : await getConfiguredAsaasWebhookTokens();
+  const scopedTokens = getAsaasWebhookTokensForOrganization(organization);
+  const expectedTokens = organization && scopedTokens.length ? scopedTokens : await getConfiguredAsaasWebhookTokens();
 
   if (expectedTokens.length === 0) {
     return true;

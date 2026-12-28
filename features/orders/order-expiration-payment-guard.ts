@@ -1,7 +1,7 @@
 import { PaymentProvider, PaymentStatus } from "@prisma/client";
 import { getAsaasProvider } from "@/features/payments/payment-provider";
 import type { AsaasPaymentStatusResponse } from "@/features/payments/payment-provider";
-import { getPaymentProviderNameForOrganization } from "@/features/payments/payment-organization-config";
+import { getAsaasScopesForRecovery, getPaymentProviderNameForOrganization } from "@/features/payments/payment-organization-config";
 
 type ExpiringOrder = {
   code: string;
@@ -11,6 +11,7 @@ type ExpiringOrder = {
     provider: PaymentProvider;
     status: PaymentStatus;
     externalId: string | null;
+    asaasAccountScope?: string | null;
   } | null;
   event: {
     organization: { id?: string | null; slug?: string | null; name?: string | null } | null;
@@ -50,7 +51,7 @@ async function paymentAllowsOrderClosure(order: ExpiringOrder, now: Date, manual
   if (order.payment.provider === PaymentProvider.ASAAS && !externalId) return false;
 
   if (externalId) {
-    const asaas = getAsaasProvider(organization);
+    const asaas = getAsaasProvider(organization, order.payment.asaasAccountScope);
     const remote = await asaas.getPayment(externalId);
     // On TCR, an unpaid card charge does not keep inventory indefinitely. The
     // provider charge remains traceable; a later approval is paid but reviewed
@@ -64,8 +65,16 @@ async function paymentAllowsOrderClosure(order: ExpiringOrder, now: Date, manual
     // immutable order reference. An unlinked charge must never be released.
     if (manual ? (!order.createdAt || now.getTime() - order.createdAt.getTime() < 2 * 60_000)
       : (!order.expiresAt || now.getTime() - order.expiresAt.getTime() < 2 * 60_000)) return false;
-    const asaas = getAsaasProvider(organization);
-    const charges = await asaas.findPaymentsByOrderCode(order.code);
+    const matches = [];
+    for (const scope of getAsaasScopesForRecovery(organization)) {
+      const asaas = getAsaasProvider(organization, scope);
+      const charges = await asaas.findPaymentsByOrderCode(order.code);
+      if (charges.length) matches.push({ asaas, charges });
+    }
+    if (matches.length > 1) return false;
+    const asaas = matches[0]?.asaas;
+    const charges = matches[0]?.charges || [];
+    if (!asaas) return true;
     // Several charges may be one card installment plan or an ambiguous
     // duplicate payment. Neither can be automatically released.
     if (charges.length > 1) return charges.every(charge =>
