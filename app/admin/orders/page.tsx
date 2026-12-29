@@ -12,6 +12,7 @@ import {
   listAdminOrders,
   listOrderFilterEventsForOrganization
 } from "@/features/orders/order.admin.service";
+import { getAsaasCardLast4 } from "@/features/payments/card-display";
 import { calculateCardInterestInCents } from "@/features/pricing/pricing";
 import { getLostOpportunities } from "@/features/orders/lost-opportunities";
 import { formatCpf, formatCurrency, formatDateTime } from "@/lib/format";
@@ -312,46 +313,6 @@ function getOrderFinancialBreakdown(order: {
   };
 }
 
-function findCardLast4(value: unknown, depth = 0): string | null {
-  if (depth > 4) {
-    return null;
-  }
-
-  if (typeof value === "string") {
-    const digits = value.replace(/\D/g, "");
-    return digits.length >= 4 ? digits.slice(-4) : null;
-  }
-
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  const record = value as Record<string, unknown>;
-  for (const [key, nestedValue] of Object.entries(record)) {
-    const normalizedKey = key.toLowerCase();
-    if (
-      normalizedKey.includes("last4") ||
-      normalizedKey.includes("lastfour") ||
-      normalizedKey.includes("creditcardnumber") ||
-      normalizedKey.includes("cardnumber")
-    ) {
-      const last4 = findCardLast4(nestedValue, depth + 1);
-      if (last4) {
-        return last4;
-      }
-    }
-  }
-
-  for (const nestedValue of Object.values(record)) {
-    const last4 = findCardLast4(nestedValue, depth + 1);
-    if (last4) {
-      return last4;
-    }
-  }
-
-  return null;
-}
-
 function paymentMethodLabel(payment?: {
   provider: string;
   status: string;
@@ -398,7 +359,7 @@ function paymentMethodLabel(payment?: {
   }
 
   if (billingType === "CREDIT_CARD") {
-    const last4 = findCardLast4(payload);
+    const last4 = getAsaasCardLast4(payload);
     return {
       title: last4 ? `Cartão •••• ${last4}` : "Cartão",
       detail: payment.status === "APPROVED" ? "Aprovado" : paymentStatusLabels[payment.status] ?? payment.status
