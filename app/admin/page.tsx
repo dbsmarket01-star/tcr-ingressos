@@ -1,3 +1,4 @@
+import { canViewPaymentPanel } from "@/features/auth/payment-panel-access";
 import { PaymentPurchasePanel } from "@/components/admin/PaymentPurchasePanel";
 import { SalesViewerDashboard } from "@/components/admin/SalesViewerDashboard";
 import { DashboardDailySalesChart } from "@/components/admin/DashboardDailySalesChart";
@@ -242,7 +243,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
   if (admin.role === "SALES_VIEWER") {
     const dashboard = await getDashboardMetrics(params, admin.organizationId, getAdminAllowedEventIds(admin));
-    return <SalesViewerDashboard dashboard={dashboard} />;
+    return <SalesViewerDashboard dashboard={dashboard} showPaymentPanel={canViewPaymentPanel(admin)} />;
   }
 
   if (organizationContext.isPlatformHost) {
@@ -641,10 +642,10 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
           ))}
         </section>
 
-        <section className="dashboardGeneralMainGrid">
+        <section className="dashboardGeneralMainGrid" style={canViewPaymentPanel(admin) ? undefined : { gridTemplateColumns: "minmax(0, 1fr)" }}>
           <DashboardDailySalesChart key={periodLabel} days={dashboard.salesByDay} periodLabel={periodLabel} />
 
-          <PaymentPurchasePanel summary={dashboard.paymentMethods} />
+          {canViewPaymentPanel(admin) ? <PaymentPurchasePanel summary={dashboard.paymentMethods} /> : null}
         </section>
 
         <section className="dashboardGeneralMidGrid">

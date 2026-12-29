@@ -6,7 +6,7 @@ import type { getDashboardMetrics } from "@/features/dashboard/dashboard.service
 import { formatCurrency } from "@/lib/format";
 
 type Dashboard = Awaited<ReturnType<typeof getDashboardMetrics>>;
-export function SalesViewerDashboard({ dashboard }: { dashboard: Dashboard }) {
+export function SalesViewerDashboard({ dashboard, showPaymentPanel = false }: { dashboard: Dashboard; showPaymentPanel?: boolean }) {
   const days = dashboard.salesByDay;
   const periodLabel = `De ${dashboard.period.startDate.split("-").reverse().join("/")} a ${dashboard.period.endDate.split("-").reverse().join("/")}`;
   return <AdminShell title="Vendas" description="Acompanhe as vendas dos eventos liberados para seu acesso." hideSidebarIntro>
@@ -23,9 +23,9 @@ export function SalesViewerDashboard({ dashboard }: { dashboard: Dashboard }) {
       <article className="card metric"><span>Ingressos vendidos</span><strong>{dashboard.kpis.paidTickets}</strong></article>
       <article className="card metric"><span>Pedidos pagos</span><strong>{dashboard.kpis.paidOrders}</strong></article>
     </section>
-    <section className="dashboardGeneralMainGrid spacedSection">
+    <section className="dashboardGeneralMainGrid spacedSection" style={showPaymentPanel ? undefined : { gridTemplateColumns: "minmax(0, 1fr)" }}>
       <SalesViewerChart days={days.map(({ date, label, ticketSalesInCents, paidTicketQuantity, salesCount }) => ({ date, label, ticketSalesInCents, paidTicketQuantity, salesCount }))} periodLabel={periodLabel} />
-      <PaymentPurchasePanel summary={dashboard.paymentMethods} ticketsOnly />
+      {showPaymentPanel ? <PaymentPurchasePanel summary={dashboard.paymentMethods} ticketsOnly /> : null}
     </section>
     <section className="salesViewerEvents spacedSection">
       <header className="salesViewerEventsHeader">

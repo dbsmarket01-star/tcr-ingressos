@@ -1,3 +1,4 @@
+import { canViewPaymentPanel } from "@/features/auth/payment-panel-access";
 import { PaymentPurchasePanel } from "@/components/admin/PaymentPurchasePanel";
 import {RefundSyncButton} from "@/components/admin/RefundSyncButton";
 import { OrdersEventFilter } from "@/components/admin/OrdersEventFilter";
@@ -644,7 +645,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
           </section>
         ) : null}
 
-        <PaymentPurchasePanel summary={summary.paymentMethods} ticketsOnly={ticketsOnly} />
+        {canViewPaymentPanel(admin) ? <PaymentPurchasePanel summary={summary.paymentMethods} ticketsOnly={ticketsOnly} /> : null}
 
         <section className="ordersTablePanel" aria-label="Lista de pedidos">
           <div className="ordersTableHeader">
