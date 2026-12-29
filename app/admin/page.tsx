@@ -3,7 +3,7 @@ import { DashboardDailySalesChart } from "@/components/admin/DashboardDailySales
 import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { getAdminAllowedEventIds, requirePermission } from "@/features/auth/auth.service";
-import { getDashboardMetrics } from "@/features/dashboard/dashboard.service";
+import { extractBillingType, getDashboardMetrics } from "@/features/dashboard/dashboard.service";
 import { getPlatformOverview } from "@/features/platform/platform.service";
 import { getCurrentOrganizationContext } from "@/features/organizations/organization.service";
 import { formatCurrency, formatDateTime } from "@/lib/format";
@@ -105,7 +105,7 @@ function humanizeOrderStatus(status: string) {
 
 function humanizePaymentMethod(method: "PIX" | "CREDIT_CARD" | "SIMULATED" | "OTHER") {
   if (method === "PIX") return "Pix";
-  if (method === "CREDIT_CARD") return "Cartão";
+  if (method === "CREDIT_CARD") return "Cartão de crédito";
   if (method === "SIMULATED") return "Simulado";
   return "Outros";
 }
@@ -915,8 +915,8 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                         </td>
                         <td>
                           {humanizePaymentMethod(
-                            order.payment?.provider === "ASAAS" && order.payment?.pixQrCodePayload
-                              ? "PIX"
+                            order.payment?.provider === "ASAAS"
+                              ? extractBillingType(order.payment.rawPayload, order.payment.provider, Boolean(order.payment.pixQrCodePayload))
                               : order.payment?.provider === "MERCADO_PAGO" || order.payment?.provider === "PAGARME"
                                 ? "CREDIT_CARD"
                                 : order.payment?.provider === "SIMULATED"

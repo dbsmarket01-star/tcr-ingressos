@@ -9,6 +9,12 @@ const rules = [
 ];
 
 describe("Asaas split calculation", () => {
+  it("pays Lucas fifteen reais for ten admissions even when paid in five installments", () => {
+    const result = calculateAsaasSplitsForOrder(
+      [{ quantity: 10, admissionsPerUnit: 1, totalInCents: 100000 }], rules, { installments: 5 }
+    );
+    expect(result.find((split) => split.walletId === "lucas")).toEqual({ walletId: "lucas", totalFixedValue: 15 });
+  });
   it("requires Diego, Pietro/EventPay and Lucas before routing a sale to account 1", () => {
     const active = [
       { name: "Diego", walletId: "c01427e4-a9b7-404c-8c20-999b2248188c", type: SplitRuleType.PERCENTAGE, percentageBps: 750, fixedValueInCents: null },

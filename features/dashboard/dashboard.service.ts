@@ -42,7 +42,7 @@ function isManualSalePayload(rawPayload: unknown) {
   return extractPaymentPayload(rawPayload)?.origin === "MANUAL_SALE";
 }
 
-function extractBillingType(rawPayload: unknown, provider: PaymentProvider, hasPixQrCode: boolean): PaymentMethod {
+export function extractBillingType(rawPayload: unknown, provider: PaymentProvider, hasPixQrCode: boolean): PaymentMethod {
   const payload = extractPaymentPayload(rawPayload);
   const billingType = typeof payload?.billingType === "string" ? payload.billingType : null;
 
