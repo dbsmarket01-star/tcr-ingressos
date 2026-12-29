@@ -50,7 +50,7 @@ async function asaasGet(
     method: "GET",
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(path === "financialTransactions" ? 60000 : 15000),
     headers: {
       access_token: config.accessToken,
       "User-Agent": "IngresaasLedger/1.0",
