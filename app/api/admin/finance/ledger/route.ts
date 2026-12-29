@@ -170,7 +170,7 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : "";
     return response(
       {
-        error: /^[A-Z_]+$/.test(message)
+        error: /^[A-Z_0-9]+$/.test(message)
           ? message
           : "FINANCIAL_OPERATION_FAILED",
       },

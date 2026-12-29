@@ -55,7 +55,8 @@ async function asaasGet(
       "User-Agent": "IngresaasLedger/1.0",
     },
   });
-  if (!response.ok) throw new Error(`ASAAS_READ_FAILED:${response.status}`);
+  if (!response.ok)
+    throw new Error(`ASAAS_READ_FAILED_${path.replace(/[^a-zA-Z]/g, "_").toUpperCase()}_${response.status}`);
   return record(await response.json());
 }
 

@@ -68,6 +68,17 @@ describe("read-only Asaas evidence", () => {
     ).rejects.toThrow("ASAAS_ACCOUNT_MISMATCH");
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+  it("reports the failing endpoint and HTTP status without exposing response content", async () => {
+    const normal = mockFetch();
+    const fetcher = vi.fn(async (url: any, options: any) =>
+      new URL(url).pathname.endsWith("financialTransactions")
+        ? new Response("private provider details", { status: 403 })
+        : normal(url, options),
+    );
+    await expect(
+      fetchAsaasFinancialSnapshot({} as any, input, fetcher),
+    ).rejects.toThrow(/^ASAAS_READ_FAILED_FINANCIALTRANSACTIONS_403$/);
+  });
   it("rejects incomplete pagination", async () => {
     await expect(
       fetchAsaasFinancialSnapshot({} as any, input, mockFetch("wallet", 2)),
