@@ -1,3 +1,4 @@
+import { PaymentPurchasePanel } from "@/components/admin/PaymentPurchasePanel";
 import { SalesViewerDashboard } from "@/components/admin/SalesViewerDashboard";
 import { DashboardDailySalesChart } from "@/components/admin/DashboardDailySalesChart";
 import Link from "next/link";
@@ -491,11 +492,6 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
   const dashboard = await getDashboardMetrics(params, admin.organizationId, getAdminAllowedEventIds(admin));
   const periodLabel = formatPeriodLabel(dashboard.period.startDate, dashboard.period.endDate);
   const dateRangeLabel = formatDateRangeLabel(dashboard.period.startDate, dashboard.period.endDate);
-  const paymentMethodsChart = `conic-gradient(
-    var(--admin-primary, #0b7a63) 0deg ${(dashboard.paymentMethods.pix.rate / 100) * 360}deg,
-    #b8c4bf ${(dashboard.paymentMethods.pix.rate / 100) * 360}deg ${((dashboard.paymentMethods.pix.rate + dashboard.paymentMethods.card.rate) / 100) * 360}deg,
-    #dfe6e2 ${((dashboard.paymentMethods.pix.rate + dashboard.paymentMethods.card.rate) / 100) * 360}deg 360deg
-  )`;
   const customerMixChart = `conic-gradient(
     var(--admin-primary, #0b7a63) 0deg ${(dashboard.customers.newCustomerRate / 100) * 360}deg,
     #d4dad7 ${(dashboard.customers.newCustomerRate / 100) * 360}deg 360deg
@@ -648,56 +644,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         <section className="dashboardGeneralMainGrid">
           <DashboardDailySalesChart key={periodLabel} days={dashboard.salesByDay} periodLabel={periodLabel} />
 
-          <article className="dashboardGeneralPanel">
-            <div className="dashboardGeneralPanelHeader">
-              <div>
-                <h2>Meios de pagamento</h2>
-                <p>Composição da receita paga</p>
-              </div>
-            </div>
-
-            <div className="dashboardGeneralPaymentGrid">
-              <div className="dashboardGeneralDonut" style={{ background: paymentMethodsChart }}>
-                <span />
-              </div>
-              <div className="dashboardGeneralPaymentLegend">
-                {[
-                  {
-                    label: "Pix",
-                    colorClass: "is-pix",
-                    value: dashboard.paymentMethods.pix.revenueInCents,
-                    rate: dashboard.paymentMethods.pix.rate
-                  },
-                  {
-                    label: "Cartão de crédito",
-                    colorClass: "is-card",
-                    value: dashboard.paymentMethods.card.revenueInCents,
-                    rate: dashboard.paymentMethods.card.rate
-                  },
-                  {
-                    label: "Outros",
-                    colorClass: "is-other",
-                    value: dashboard.paymentMethods.other.revenueInCents,
-                    rate: dashboard.paymentMethods.other.rate
-                  }
-                ].map((item) => (
-                  <div className="dashboardGeneralLegendRow" key={item.label}>
-                    <div>
-                      <i className={item.colorClass} />
-                      <span>{item.label}</span>
-                    </div>
-                    <strong>{formatCurrency(item.value)}</strong>
-                    <small>{formatPercentage(item.rate, 1)}</small>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="dashboardGeneralTotalsFooter">
-              <span>Total</span>
-              <strong>{formatCurrency(dashboard.paymentMethods.totalRevenueInCents)}</strong>
-            </div>
-          </article>
+          <PaymentPurchasePanel summary={dashboard.paymentMethods} />
         </section>
 
         <section className="dashboardGeneralMidGrid">

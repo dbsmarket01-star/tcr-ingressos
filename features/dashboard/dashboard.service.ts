@@ -1,3 +1,5 @@
+import { extractBillingType, summarizePaymentPurchases } from "@/features/payments/payment-purchase-summary";
+export { extractBillingType } from "@/features/payments/payment-purchase-summary";
 import { EventPageVisitType, EventStatus, OrderStatus, PaymentProvider, type Prisma } from "@prisma/client";
 import { allocateOrderAmountsAfterRefund } from "@/features/finance/order-refund-allocation";
 import { prisma } from "@/lib/prisma";
@@ -10,7 +12,7 @@ type DashboardFilters = {
 };
 
 type EventScope = string[] | null | undefined;
-type PaymentMethod = "PIX" | "CREDIT_CARD" | "SIMULATED" | "OTHER";
+
 
 export function buildDashboardEventWhere(organizationId: string, allowedEventIds?: EventScope, activeFrom?: Date): Prisma.EventWhereInput {
   return {
@@ -22,59 +24,6 @@ export function buildDashboardEventWhere(organizationId: string, allowedEventIds
     ] } : {}),
     ...(allowedEventIds ? { id: { in: allowedEventIds } } : {})
   };
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-
-  return null;
-}
-
-function extractPaymentPayload(rawPayload: unknown) {
-  const root = asRecord(rawPayload);
-  const nestedPayment = asRecord(root?.payment);
-  return nestedPayment ?? root;
-}
-
-function isManualSalePayload(rawPayload: unknown) {
-  return extractPaymentPayload(rawPayload)?.origin === "MANUAL_SALE";
-}
-
-export function extractBillingType(rawPayload: unknown, provider: PaymentProvider, hasPixQrCode: boolean): PaymentMethod {
-  const payload = extractPaymentPayload(rawPayload);
-  const billingType = typeof payload?.billingType === "string" ? payload.billingType : null;
-
-  if (isManualSalePayload(rawPayload)) {
-    if (billingType === "PIX") {
-      return "PIX";
-    }
-
-    if (billingType === "CREDIT_CARD") {
-      return "CREDIT_CARD";
-    }
-
-    return "OTHER";
-  }
-
-  if (provider === "SIMULATED") {
-    return "SIMULATED";
-  }
-
-  if (billingType === "PIX") {
-    return "PIX";
-  }
-
-  if (billingType === "CREDIT_CARD") {
-    return "CREDIT_CARD";
-  }
-
-  if (hasPixQrCode) {
-    return "PIX";
-  }
-
-  return "OTHER";
 }
 
 function percentage(value: number, total: number) {
@@ -275,6 +224,8 @@ export async function getDashboardMetrics(
     prisma.order.findMany({
       where: paidPeriodWhere,
       select: {
+        id: true,
+        status: true,
         customerId: true,
         subtotalInCents: true,
         serviceFeeInCents: true,
@@ -740,6 +691,7 @@ export async function getDashboardMetrics(
     salesByDay,
     maxDailyRevenueInCents,
     paymentMethods: {
+      installments: summarizePaymentPurchases(currentPaidOrders).installments,
       pix: {
         ...paymentMethodTotals.pix,
         rate: percentage(paymentMethodTotals.pix.revenueInCents, totalPaymentRevenueInCents)

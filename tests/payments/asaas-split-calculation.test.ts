@@ -13,7 +13,7 @@ describe("Asaas split calculation", () => {
     const result = calculateAsaasSplitsForOrder(
       [{ quantity: 10, admissionsPerUnit: 1, totalInCents: 100000 }], rules, { installments: 5 }
     );
-    expect(result.find((split) => split.walletId === "lucas")).toEqual({ walletId: "lucas", totalFixedValue: 15 });
+    expect(result?.find((split) => split.walletId === "lucas")).toEqual({ walletId: "lucas", totalFixedValue: 15 });
   });
   it("requires Diego, Pietro/EventPay and Lucas before routing a sale to account 1", () => {
     const active = [

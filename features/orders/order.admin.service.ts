@@ -1,3 +1,4 @@
+import { summarizePaymentPurchases } from "@/features/payments/payment-purchase-summary";
 import { activeOrderEventWhere, orderEventActivityWhere } from "./event-activity";
 import { EventStatus, OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -350,6 +351,10 @@ export async function getOrdersSummary(
     prisma.order.findMany({
       where: financialWhere,
       select: {
+        id: true,
+        status: true,
+        event: { select: { slug: true } },
+        payment: { select: { provider: true, rawPayload: true, pixQrCodePayload: true } },
         totalInCents: true,
         subtotalInCents: true,
         serviceFeeInCents: true,
@@ -384,6 +389,7 @@ export async function getOrdersSummary(
 
   return {
     totalOrders,
+    paymentMethods: summarizePaymentPurchases(financialOrders),
     paidOrders: countByStatus.PAID ?? 0,
     refundedOrders: countByStatus.REFUNDED ?? 0,
     pendingOrders: countByStatus.PENDING_PAYMENT ?? 0,

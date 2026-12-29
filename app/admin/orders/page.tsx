@@ -1,3 +1,4 @@
+import { PaymentPurchasePanel } from "@/components/admin/PaymentPurchasePanel";
 import {RefundSyncButton} from "@/components/admin/RefundSyncButton";
 import { OrdersEventFilter } from "@/components/admin/OrdersEventFilter";
 import Link from "next/link";
@@ -642,6 +643,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
             </div>
           </section>
         ) : null}
+
+        <PaymentPurchasePanel summary={summary.paymentMethods} ticketsOnly={ticketsOnly} />
 
         <section className="ordersTablePanel" aria-label="Lista de pedidos">
           <div className="ordersTableHeader">
