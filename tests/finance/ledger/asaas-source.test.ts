@@ -79,6 +79,11 @@ describe("read-only Asaas evidence", () => {
       fetchAsaasFinancialSnapshot({} as any, input, fetcher),
     ).rejects.toThrow(/^ASAAS_READ_FAILED_FINANCIALTRANSACTIONS_403$/);
   });
+  it("reports request timeout without leaking request credentials", async () => {
+    const fetcher = vi.fn(async () => { throw new DOMException("private request", "TimeoutError"); });
+    await expect(fetchAsaasFinancialSnapshot({} as any, input, fetcher))
+      .rejects.toThrow(/^ASAAS_READ_FAILED_WALLETS_TIMEOUT$/);
+  });
   it("rejects incomplete pagination", async () => {
     await expect(
       fetchAsaasFinancialSnapshot({} as any, input, mockFetch("wallet", 2)),

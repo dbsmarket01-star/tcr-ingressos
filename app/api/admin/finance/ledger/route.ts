@@ -168,11 +168,20 @@ export async function POST(request: Request) {
     if (error instanceof z.ZodError)
       return response({ error: "INVALID_INPUT", issues: error.issues }, 400);
     const message = error instanceof Error ? error.message : "";
+    const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    const diagnostic = /^P[0-9]{4}$/.test(code)
+      ? `FINANCIAL_DATABASE_${code}`
+      : "FINANCIAL_OPERATION_FAILED";
+    console.error("[finance-ledger] operation failed", {
+      name: error instanceof Error ? error.name : "UnknownError",
+      code: /^P[0-9]{4}$/.test(code) ? code : undefined,
+      error: /^[A-Z_0-9]+$/.test(message) ? message : diagnostic,
+    });
     return response(
       {
         error: /^[A-Z_0-9]+$/.test(message)
           ? message
-          : "FINANCIAL_OPERATION_FAILED",
+          : diagnostic,
       },
       409,
     );

@@ -45,6 +45,7 @@ async function asaasGet(
   const url = new URL(`${config.apiUrl}/${path}`);
   for (const [key, value] of Object.entries(params))
     url.searchParams.set(key, value);
+  const endpoint = path.replace(/[^a-zA-Z]/g, "_").toUpperCase();
   const response = await fetcher(url, {
     method: "GET",
     cache: "no-store",
@@ -54,6 +55,10 @@ async function asaasGet(
       access_token: config.accessToken,
       "User-Agent": "IngresaasLedger/1.0",
     },
+  }).catch((error: unknown) => {
+    const name = error instanceof Error ? error.name : "";
+    const reason = name === "TimeoutError" || name === "AbortError" ? "TIMEOUT" : "NETWORK";
+    throw new Error(`ASAAS_READ_FAILED_${endpoint}_${reason}`);
   });
   if (!response.ok)
     throw new Error(`ASAAS_READ_FAILED_${path.replace(/[^a-zA-Z]/g, "_").toUpperCase()}_${response.status}`);
