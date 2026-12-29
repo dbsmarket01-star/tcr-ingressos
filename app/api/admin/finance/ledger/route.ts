@@ -169,11 +169,20 @@ export async function POST(request: Request) {
       return response({ error: "INVALID_INPUT", issues: error.issues }, 400);
     const message = error instanceof Error ? error.message : "";
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    const sqlState = message.match(/(?:code|SqlState):\s*["']([0-9A-Z]{5})["']/)?.[1];
+    const databaseReason = message.includes("cached plan must not change result type") ? "CACHED_PLAN_CHANGED"
+      : /prepared statement.*does not exist/.test(message) ? "PREPARED_STATEMENT_MISSING"
+      : /prepared statement.*already exists/.test(message) ? "PREPARED_STATEMENT_EXISTS"
+      : undefined;
     const diagnostic = /^P[0-9]{4}$/.test(code)
       ? `FINANCIAL_DATABASE_${code}`
+      : databaseReason ? `FINANCIAL_DATABASE_${databaseReason}`
+      : sqlState ? `FINANCIAL_DATABASE_SQL_${sqlState}`
       : "FINANCIAL_OPERATION_FAILED";
     console.error("[finance-ledger] operation failed", {
       name: error instanceof Error ? error.name : "UnknownError",
+      sqlState,
+      databaseReason,
       code: /^P[0-9]{4}$/.test(code) ? code : undefined,
       error: /^[A-Z_0-9]+$/.test(message) ? message : diagnostic,
     });
