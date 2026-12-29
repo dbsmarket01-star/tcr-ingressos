@@ -26,6 +26,9 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  for (const migration of ["20261228233000_asaas_account1_ledger_cutover", "20261229013000_account1_checkpoint_guard"]) {
+    await db.exec(readFileSync(`prisma/migrations/${migration}/migration.sql`, "utf8"));
+  }
   await db.exec(
     `INSERT INTO "Organization" VALUES('org');INSERT INTO "FinancialLedgerAccount"("organizationId","providerAccountId","startsOn","openingCashInCents","openingProducerInCents","openingReceivablesInCents","openingEvidence","createdBy") VALUES('org','wallet','2026-09-01',0,0,0,'audited opening','owner');`,
   );
@@ -143,5 +146,18 @@ describe("PostgreSQL financial migration constraints", () => {
     await expect(db.exec(`TRUNCATE "FinancialLedgerAudit"`)).rejects.toThrow(
       /append-only/,
     );
+  });
+});
+
+describe("account-1 one-time checkpoint", () => {
+  it("rejects partial checkpoints, permits initial checkpoint, and preserves historical immutability", async () => {
+    await expect(db.exec(`UPDATE "FinancialLedgerAccount" SET "account1ProviderAccountId"='new-wallet' WHERE "organizationId"='org'`)).rejects.toThrow(/complete/);
+    const checkpoint = `"account1ProviderAccountId"='new-wallet', "account1StartsOn"='2026-12-28 03:00:00', "account1OpeningCashInCents"=1234, "account1BaselineTransactions"='[]', "account1BaselineCharges"='[]'`;
+    await expect(db.exec(`UPDATE "FinancialLedgerAccount" SET ${checkpoint}, "openingCashInCents"=100 WHERE "organizationId"='org'`)).rejects.toThrow(/append-only/);
+    await db.exec(`UPDATE "FinancialLedgerAccount" SET ${checkpoint} WHERE "organizationId"='org'`);
+    expect((await db.query(`SELECT "account1OpeningCashInCents", "openingCashInCents" FROM "FinancialLedgerAccount" WHERE "organizationId"='org'`)).rows).toEqual([{account1OpeningCashInCents: 1234, openingCashInCents: 0}]);
+    await expect(db.exec(`UPDATE "FinancialLedgerAccount" SET "account1OpeningCashInCents"=999 WHERE "organizationId"='org'`)).rejects.toThrow(/append-only/);
+    await expect(db.exec(`DELETE FROM "FinancialLedgerAccount" WHERE "organizationId"='org'`)).rejects.toThrow(/append-only/);
+    await expect(db.exec(`TRUNCATE "FinancialLedgerAccount" CASCADE`)).rejects.toThrow(/append-only/);
   });
 });
