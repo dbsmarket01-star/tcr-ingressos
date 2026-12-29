@@ -141,8 +141,29 @@ export async function fetchAsaasFinancialSnapshot(
     }
     throw new Error("ASAAS_PAGINATION_LIMIT");
   };
-  // Full charge catalog is necessary to detect paid charges that have no TCR order.
-  const charges = await list("payments", {});
+  // The legacy ledger predates this cutover and needs its full catalog. Account 1
+  // is an existing, unrelated wallet: only charges created or paid since the
+  // cutover can affect the TCR ledger. A full scan of that wallet times out.
+  const charges = accountScope
+    ? Array.from(
+        new Map(
+          (
+            await Promise.all([
+              list("payments", {
+                "dateCreated[ge]": input.startDate,
+                "dateCreated[le]": input.endDate,
+              }),
+              list("payments", {
+                "paymentDate[ge]": input.startDate,
+                "paymentDate[le]": input.endDate,
+              }),
+            ])
+          )
+            .flat()
+            .map((charge) => [String(charge.id), charge]),
+        ).values(),
+      )
+    : await list("payments", {});
   const transactions = await list("financialTransactions", {
     startDate: input.startDate,
     finishDate: input.endDate,
