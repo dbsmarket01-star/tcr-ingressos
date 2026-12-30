@@ -30107,7 +30107,7 @@ small,
   .dashboardGeneralEventCell strong { overflow-wrap: normal; word-break: normal; font-size: 14px; line-height: 1.4; }
   .dashboardGeneralEventRow > span { font-size: 13px; font-weight: 700; min-width: 0; }
   .dashboardGeneralEventRow > span::before { content: attr(data-label); display: block; font-size: 10px; color: #64746d; font-weight: 500; margin-bottom: 5px; }
-  .adminShell:has(.ordersDeskPage) .ordersDeskTable { display: none; }
+  .adminShell:has(.ordersDeskPage) .ordersTablePanel .ordersDeskTable { display: none; }
   .ordersMobileCards { display: grid; gap: 10px; }
   .ordersMobileCard { border: 1px solid #dce9e2; border-radius: 14px; background: white; overflow: hidden; }
   .ordersMobileCard > summary { cursor: pointer; list-style: none; display: grid; gap: 9px; padding: 14px; }
@@ -30309,4 +30309,25 @@ small,
 @media (max-width: 760px) {
   .ordersLostMetrics,
   .eventOverviewLostMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Producer mobile interaction; desktop presentation remains unchanged. */
+.dashboardMobileChartHint { display: none; }
+@media (max-width: 860px) {
+  .adminMobileMenuButton { min-height: 44px; }
+  .adminMobileMenuPanel { max-height: min(70svh, 580px); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .adminMobileMenu > summary:focus-visible { outline: 3px solid #f0c84b; outline-offset: -4px; border-radius: 12px; }
+  .dashboardMobileChartHint { display: block; color: #52665b; font-size: 12px; line-height: 1.5; margin: 12px 0 0; }
+  .dashboardGeneralChartHotspot.is-active { background: linear-gradient(180deg, transparent, #24744f12); border-radius: 8px; }
+  .dashboardDailySalesPager button { min-width: 44px; min-height: 44px; }
+  .adminMain :is(input, select, textarea) { font-size: 16px; }
+  .adminShell .ordersLostPanel .ordersDeskTable,
+  .adminShell .ordersLostPanel .ordersDeskTable tbody { display: block; width: 100%; min-width: 0; }
+  .adminShell .ordersLostPanel .ordersDeskTable thead { display: none; }
+  .adminShell .ordersLostPanel .ordersDeskTable tbody { display: grid; gap: 12px; }
+  .adminShell .ordersLostPanel .ordersDeskTable tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; border: 1px solid #dfe7ea; border-radius: 13px; background: white; }
+  .adminShell .ordersLostPanel .ordersDeskTable td { display: block; padding: 10px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .adminShell .ordersLostPanel .ordersDeskTable td:first-child { grid-column: 1 / -1; font-weight: 700; }
+  .adminShell .ordersLostPanel .ordersDeskTable td::before { content: attr(data-label); display: block; margin-bottom: 4px; color: #64748b; font-size: 11px; font-weight: 500; }
+
 }

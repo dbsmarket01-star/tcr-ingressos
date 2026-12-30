@@ -47,7 +47,7 @@ export function SalesViewerChart({ days: allDays, periodLabel }: { days: Day[]; 
           const touch = event.touches[0];
           if (touch) setActive(chartDayAtTouch(touch.clientX, rect.left, rect.width, days.length));
         }}>
-          {days.map((d,i) => <button type="button" key={d.date} className={`dashboardGeneralChartHotspot${active===i ? " is-active" : ""}`} onPointerEnter={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} onClick={() => setActive(i)} aria-label={`${d.label}: ${d.salesCount} pedidos pagos, ${d.paidTicketQuantity} ingressos, ${formatCurrency(d.ticketSalesInCents)} faturados`}>
+          {days.map((d,i) => <button type="button" key={d.date} className={`dashboardGeneralChartHotspot${active===i ? " is-active" : ""}`} onPointerEnter={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => { if (!mobile) setActive(null); }} onClick={() => setActive(i)} aria-pressed={active===i} aria-label={`${d.label}: ${d.salesCount} pedidos pagos, ${d.paidTicketQuantity} ingressos, ${formatCurrency(d.ticketSalesInCents)} faturados`}>
             <span className="dashboardGeneralChartTooltip" role="tooltip">
               <strong className="dashboardGeneralChartTooltipTitle">{d.date.split("-").reverse().join("/")}</strong>
               <span className="dashboardGeneralChartTooltipCounts"><small>{d.salesCount} pedido(s) pago(s)</small><small>{d.paidTicketQuantity} ingresso(s)</small></span>
@@ -59,6 +59,7 @@ export function SalesViewerChart({ days: allDays, periodLabel }: { days: Day[]; 
       </div>
       <div className="dashboardGeneralYAxis salesViewerCountAxis">{[1,.75,.5,.25,0].map(r=><span key={r}>{Math.round(maxCount*r)}</span>)}</div>
     </div>
+    <p className="dashboardMobileChartHint">Toque em um dia ou deslize sobre o gráfico para consultar os valores.</p>
     {selectedDay ? <MobileSalesDayDetails day={selectedDay} rows={[{ label: "Valor dos ingressos", value: selectedDay.ticketSalesInCents }]} /> : null}
   </article>;
 }

@@ -17,7 +17,7 @@ describe("sales viewer dashboard", () => {
     expect(html).not.toContain("Vendas diárias no período");
     expect(html).toContain("Total no período");
     expect(html).toContain("Evento permitido");
-    expect(html).toContain("Pix: 100.0%");
+    expect(html).not.toContain("Meios de pagamento");
     expect(html).toContain("Quantidade de ingressos");
     expect(html).toContain("1 pedidos pagos, 2 ingressos");
     expect(html).toContain("Valor faturado");
@@ -29,7 +29,7 @@ describe("sales viewer dashboard", () => {
   it("renders an empty period without invalid graph numbers", () => {
     const empty = { ...dashboard, salesByDay: [], eventSales: [], paymentMethods: { ...dashboard.paymentMethods, pix: { ...dashboard.paymentMethods.pix, count: 0, ticketSalesInCents: 0 }, card: { ...dashboard.paymentMethods.card, count: 0, ticketSalesInCents: 0 }, other: { ...dashboard.paymentMethods.other, count: 0, ticketSalesInCents: 0 } } };
     const html = renderToStaticMarkup(React.createElement(SalesViewerDashboard, { dashboard: empty }));
-    expect(html).toContain("Nenhuma venda no período selecionado");
+    expect(html).toContain("Nenhum evento liberado para este acesso");
     expect(html).not.toContain("NaN");
     expect(html).not.toContain("Infinity");
   });

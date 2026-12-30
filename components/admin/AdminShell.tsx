@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AdminMobileMenu } from "./AdminMobileMenu";
 import { AdminSessionRestoreGuard } from "./AdminSessionRestoreGuard";
 import { AdminSideNav } from "@/components/admin/AdminSideNav";
 import { logoutAction } from "@/features/auth/auth.actions";
@@ -52,7 +53,7 @@ export async function AdminShell({
   return (
     <main className="adminShell">
       <AdminSessionRestoreGuard />
-      <details className="adminMobileMenu">
+      <AdminMobileMenu>
         <summary>
           <span className="adminMobileBrand">
             {currentOrganizationContext.brandLogoUrl ? (
@@ -78,7 +79,7 @@ export async function AdminShell({
           ) : null}
           <AdminSideNav groups={navGroups} compact />
         </div>
-      </details>
+      </AdminMobileMenu>
 
       <aside className="sidebar">
         <Link className="brand sidebarBrand" href={adminHomeHref}>

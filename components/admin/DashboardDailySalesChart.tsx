@@ -52,7 +52,7 @@ export function DashboardDailySalesChart({ days, periodLabel }: { days: Day[]; p
   const [requestedPage, setRequestedPage] = useState(() => Math.max(0, Math.ceil(days.length / DESKTOP_DAYS_PER_PAGE) - 1));
 
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 640px)");
+    const media = window.matchMedia("(max-width: 860px)");
     const update = () => {
       const size = media.matches ? MOBILE_DAYS_PER_PAGE : DESKTOP_DAYS_PER_PAGE;
       setPageSize(size);
@@ -128,8 +128,9 @@ export function DashboardDailySalesChart({ days, periodLabel }: { days: Day[]; p
                 className={`dashboardGeneralChartHotspot${activeDate === day.date ? " is-active" : ""}`}
                 onFocus={() => setActiveDate(day.date)}
                 onClick={() => setActiveDate(day.date)}
-                onBlur={() => setActiveDate(null)}
+                onBlur={() => { if (pageSize !== MOBILE_DAYS_PER_PAGE) setActiveDate(null); }}
                 key={day.date}
+                aria-pressed={activeDate === day.date}
                 aria-label={`${day.label}: ${day.salesCount} pedido(s), ${formatCurrency(day.revenueInCents)} total pago`}
               >
                 <span className="dashboardGeneralChartTooltip">
@@ -150,6 +151,7 @@ export function DashboardDailySalesChart({ days, periodLabel }: { days: Day[]; p
           </div>
         </div>
       </div>
+      <p className="dashboardMobileChartHint">Toque em um dia ou deslize sobre o gráfico para consultar os valores.</p>
       {selectedDay ? <MobileSalesDayDetails day={selectedDay} rows={[
         {label: "Total pago", value: selectedDay.revenueInCents},
         {label: "Ingressos", value: selectedDay.ticketSalesInCents},
