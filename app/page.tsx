@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTcrHomeMetadata } from "@/lib/tcr-home-metadata";
 import { createPlatformLeadAction } from "@/features/platform-leads/platform-lead.actions";
 import { PublicSiteFooter } from "@/components/public/PublicSiteFooter";
 import { HomeEventCarousel } from "@/components/public/HomeEventCarousel";
@@ -9,6 +10,10 @@ import { getCompanySettingsByOrganizationId } from "@/features/settings/company-
 
 export const dynamic = "force-dynamic";
 export const preferredRegion = "gru1";
+
+export async function generateMetadata() {
+  return getTcrHomeMetadata(await getCurrentOrganizationContext());
+}
 
 type HomePageProps = {
   searchParams?: Promise<{
