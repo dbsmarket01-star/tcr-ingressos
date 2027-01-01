@@ -1,3 +1,4 @@
+import { assertPaymentSimulatorEnabled } from "./payment-simulator-policy";
 import { reconcileAsaasRefundByIdentity } from "./asaas-refund.service";
 import { recordOrderFinancialState } from "@/features/finance/ledger/payment-ledger";
 import { HomeListStatus, OrderStatus, PaymentStatus, Prisma } from "@prisma/client";
@@ -524,7 +525,7 @@ export async function startPaymentForOrder(orderCode: string) {
 }
 
 export async function approvePaymentByOrderCode(orderCode: string) {
-  await expirePendingOrderByCode(orderCode);
+  assertPaymentSimulatorEnabled();
 
   const order = await prisma.order.findUnique({
     where: { code: orderCode },
@@ -536,6 +537,13 @@ export async function approvePaymentByOrderCode(orderCode: string) {
   }
 
   if (order.status === OrderStatus.EXPIRED) {
+    throw new Error("Este pedido expirou. Crie uma nova reserva para testar pagamento.");
+  }
+
+  if (order.payment.provider !== "SIMULATED") {
+    throw new Error("Este pagamento não permite simulação.");
+  }
+  if (order.expiresAt && order.expiresAt.getTime() <= Date.now()) {
     throw new Error("Este pedido expirou. Crie uma nova reserva para testar pagamento.");
   }
 
@@ -558,7 +566,7 @@ export async function approvePaymentByOrderCode(orderCode: string) {
 }
 
 export async function failPaymentByOrderCode(orderCode: string) {
-  await expirePendingOrderByCode(orderCode);
+  assertPaymentSimulatorEnabled();
 
   const order = await prisma.order.findUnique({
     where: { code: orderCode },
@@ -567,6 +575,13 @@ export async function failPaymentByOrderCode(orderCode: string) {
 
   if (!order?.payment) {
     throw new Error("Pagamento nao encontrado.");
+  }
+
+  if (order.payment.provider !== "SIMULATED") {
+    throw new Error("Este pagamento não permite simulação.");
+  }
+  if (order.expiresAt && order.expiresAt.getTime() <= Date.now()) {
+    throw new Error("Este pedido expirou. Crie uma nova reserva para testar pagamento.");
   }
 
   const externalId = order.payment.externalId || `sim_${order.id}`;

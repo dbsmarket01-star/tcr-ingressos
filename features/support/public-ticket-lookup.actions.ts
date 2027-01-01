@@ -1,38 +1,35 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { after } from "next/server";
+import { z } from "zod";
 import { getCurrentOrganizationContext } from "@/features/organizations/organization.service";
 import { resendPublicAccessEmailsByCustomerEmail } from "@/features/support/support.service";
-import { getFriendlyErrorMessage } from "@/lib/friendly-error";
-
-function normalizeEmail(value: string) {
-  return value.trim().toLowerCase();
-}
+import { assertDistributedRateLimit } from "@/features/security/distributed-rate-limit";
 
 export async function resendPublicAccessByEmailAction(formData: FormData) {
-  const email = normalizeEmail(String(formData.get("email") ?? ""));
-  const eventId = String(formData.get("eventId") ?? "").trim();
-  const organizationContext = await getCurrentOrganizationContext();
-
-  if (!email || !email.includes("@")) {
-    redirect(`/meus-ingressos?error=${encodeURIComponent("Informe um e-mail válido.")}`);
+  const parsed = z.string().trim().toLowerCase().email().max(254).safeParse(formData.get("email"));
+  if (parsed.success) {
+    const context = await getCurrentOrganizationContext();
+    const h = await headers();
+    const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+    try {
+      await assertDistributedRateLimit(`recovery-ip:${context.organization.id}:${ip}`, { limit: 10, windowMs: 600_000 });
+      await assertDistributedRateLimit(`recovery-email:${context.organization.id}:${parsed.data}`, { limit: 1, windowMs: 300_000 });
+      // Same response and timing path regardless of whether this email owns tickets.
+      // Delivery is exclusively to the stored buyer email, never a submitted target.
+      after(async () => {
+        try {
+          await resendPublicAccessEmailsByCustomerEmail(parsed.data, context.organization.id);
+        } catch {
+          // Do not reveal existence, order codes, addresses or provider errors.
+          console.info("[ticket-recovery] Solicitação concluída sem divulgação de dados.");
+        }
+      });
+    } catch {
+      // Fail closed on limiter outage; existing ticket links remain operational.
+    }
   }
-
-  if (!eventId) {
-    redirect(`/meus-ingressos?email=${encodeURIComponent(email)}&error=${encodeURIComponent("Escolha o evento para receber os ingressos.")}`);
-  }
-
-  try {
-    const result = await resendPublicAccessEmailsByCustomerEmail(
-      email,
-      organizationContext.organization.id,
-      eventId
-    );
-    const successMessage = `Reenviamos os ingressos selecionados para ${result.email}. Verifique sua caixa de entrada e também o spam.`;
-
-    redirect(`/meus-ingressos?email=${encodeURIComponent(email)}&sent=1&success=${encodeURIComponent(successMessage)}`);
-  } catch (error) {
-    const message = getFriendlyErrorMessage(error, "Não foi possível reenviar seus acessos agora.");
-    redirect(`/meus-ingressos?email=${encodeURIComponent(email)}&error=${encodeURIComponent(message)}`);
-  }
+  redirect("/meus-ingressos?sent=1");
 }

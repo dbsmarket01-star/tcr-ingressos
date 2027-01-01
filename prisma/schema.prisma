@@ -2036,3 +2036,12 @@ model WaAudit {
 
   @@index([organizationId, campaignId, createdAt])
 }
+
+// Shared fixed-window counters. Keys contain only namespaced identity digests.
+model SecurityRateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}

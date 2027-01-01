@@ -1,5 +1,7 @@
 "use server";
 
+import { headers } from "next/headers";
+import { assertDistributedRateLimit } from "@/features/security/distributed-rate-limit";
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import {
@@ -19,6 +21,13 @@ import {
 } from "./auth.service";
 import { getCurrentOrganizationContext } from "@/features/organizations/organization.service";
 
+async function limitAuthAttempt(action: string, identity: string, organizationId: string | null, limit: number, windowMs: number) {
+  const h = await headers();
+  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+  await assertDistributedRateLimit(`auth-ip:${action}:${ip}`, { limit: 30, windowMs: 600_000 });
+  await assertDistributedRateLimit(`auth-account:${action}:${organizationId ?? "platform"}:${identity.trim().toLowerCase()}`, { limit, windowMs });
+}
+
 export async function loginAction(formData: FormData) {
   const parsed = loginSchema.safeParse({
     email: String(formData.get("email") ?? ""),
@@ -31,7 +40,12 @@ export async function loginAction(formData: FormData) {
 
   const organizationContext = await getCurrentOrganizationContext();
   const scopedOrganizationId = organizationContext.isPlatformHost ? null : organizationContext.organization.id;
-  const admin = await findActiveAdminByEmail(parsed.data.email, scopedOrganizationId);
+  try {
+    await limitAuthAttempt("login", parsed.data.email, scopedOrganizationId, 10, 600_000);
+  } catch {
+    redirect("/login?error=limited");
+  }
+  const admin = await findActiveAdminByEmail(parsed.data.email.toLowerCase(), scopedOrganizationId);
 
   if (!admin) {
     redirect("/login?error=invalid");
@@ -70,6 +84,7 @@ export async function changePasswordAction(formData: FormData) {
   }
 
   try {
+    await limitAuthAttempt("password-change", admin.id, admin.organizationId, 5, 600_000);
     await changeAdminPassword(admin.id, parsed.data.currentPassword, parsed.data.newPassword);
   } catch {
     redirect("/admin/account?error=invalid");
@@ -93,7 +108,12 @@ export async function requestPasswordResetAction(formData: FormData) {
   if (parsed.success) {
     const organizationContext = await getCurrentOrganizationContext();
     const scopedOrganizationId = organizationContext.isPlatformHost ? null : organizationContext.organization.id;
-    await requestAdminPasswordReset(parsed.data.email, scopedOrganizationId);
+    try {
+      await limitAuthAttempt("reset-request", parsed.data.email, scopedOrganizationId, 1, 300_000);
+      await requestAdminPasswordReset(parsed.data.email, scopedOrganizationId);
+    } catch {
+      // Identical response for unknown email, rate limit and delivery failures.
+    }
   }
 
   redirect("/login/forgot?sent=1");
@@ -111,6 +131,7 @@ export async function resetPasswordAction(formData: FormData) {
   }
 
   try {
+    await limitAuthAttempt("reset-confirm", parsed.data.token, null, 5, 600_000);
     await resetAdminPassword(parsed.data.token, parsed.data.newPassword);
   } catch {
     redirect(`/login/reset/${parsed.data.token}?error=invalid`);

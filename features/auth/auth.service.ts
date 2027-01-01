@@ -15,6 +15,7 @@ type SessionPayload = {
   email: string;
   role: string;
   exp: number;
+  credentialVersion?: string;
 };
 
 export type CurrentAdmin = {
@@ -150,14 +151,15 @@ function parseSessionToken(token: string): SessionPayload | null {
   }
 }
 
-export async function createAdminSession(admin: CurrentAdmin) {
+export async function createAdminSession(admin: AuthenticatedAdmin) {
   const cookieStore = await cookies();
   const expiresAt = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS;
   const token = createSessionToken({
     sub: admin.id,
     email: admin.email,
     role: admin.role,
-    exp: expiresAt
+    exp: expiresAt,
+    credentialVersion: sign(`credential:${admin.passwordHash}`)
   });
 
   cookieStore.set(COOKIE_NAME, token, {
@@ -205,14 +207,24 @@ export const getCurrentAdmin = cache(async (): Promise<CurrentAdmin | null> => {
       name: true,
       email: true,
       role: true,
+      passwordHash: true,
+      updatedAt: true,
       accessAllEvents: true,
       allowedEventIds: true
     }
   });
 
-  if (!admin) {
+  // Legacy sessions carry their issuance time implicitly in exp. Preserve them
+  // only while the user record has not changed since issuance; password writes
+  // update updatedAt. New sessions bind directly to the credential revision.
+  const credentialsCurrent = admin && (payload.credentialVersion
+    ? safeCompare(payload.credentialVersion, sign(`credential:${admin.passwordHash}`))
+    : admin.updatedAt.getTime() <= (payload.exp - SESSION_MAX_AGE_SECONDS) * 1000);
+  if (!admin || !credentialsCurrent) {
     return null;
   }
+
+  const { passwordHash: _passwordHash, updatedAt: _updatedAt, ...publicAdmin } = admin;
 
   if (!admin.organizationId) {
     return null;
@@ -228,12 +240,12 @@ export const getCurrentAdmin = cache(async (): Promise<CurrentAdmin | null> => {
     });
 
     return {
-      ...admin,
+      ...publicAdmin,
       allowedEventIds: matchingEvents.map((event) => event.id)
     };
   }
 
-  return admin as CurrentAdmin;
+  return publicAdmin as CurrentAdmin;
 });
 
 export async function requireAdmin() {

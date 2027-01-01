@@ -1,5 +1,8 @@
 "use server";
 
+import { assertPaymentSimulatorEnabled } from "./payment-simulator-policy";
+import { requireEventAccess, requirePermission } from "@/features/auth/auth.service";
+import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -97,24 +100,32 @@ export async function startPaymentAction(formData: FormData) {
 }
 
 export async function approveSimulatedPaymentAction(formData: FormData) {
+  assertPaymentSimulatorEnabled();
+  await requirePermission("ORDERS_WRITE");
   const orderCode = String(formData.get("orderCode") ?? "").trim();
 
   if (!orderCode) {
     throw new Error("Pedido não informado.");
   }
 
+  const order = await prisma.order.findUniqueOrThrow({ where: { code: orderCode }, select: { eventId: true } });
+  await requireEventAccess(order.eventId);
   await approvePaymentByOrderCode(orderCode);
   revalidatePath(`/pedido/${orderCode}`);
   revalidatePath("/admin/events");
 }
 
 export async function failSimulatedPaymentAction(formData: FormData) {
+  assertPaymentSimulatorEnabled();
+  await requirePermission("ORDERS_WRITE");
   const orderCode = String(formData.get("orderCode") ?? "").trim();
 
   if (!orderCode) {
     throw new Error("Pedido não informado.");
   }
 
+  const order = await prisma.order.findUniqueOrThrow({ where: { code: orderCode }, select: { eventId: true } });
+  await requireEventAccess(order.eventId);
   await failPaymentByOrderCode(orderCode);
   revalidatePath(`/pedido/${orderCode}`);
   revalidatePath("/admin/events");

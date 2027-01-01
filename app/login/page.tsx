@@ -59,6 +59,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </div>
           ) : null}
 
+          {params.error === "limited" ? <ErrorNotice message="Muitas tentativas ou acesso temporariamente indisponível. Aguarde alguns minutos e tente novamente." /> : null}
+
           {hasError ? <ErrorNotice message="E-mail ou senha inválidos. Confira os dados e tente novamente." /> : null}
 
           {wasReset ? (
