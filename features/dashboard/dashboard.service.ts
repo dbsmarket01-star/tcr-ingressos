@@ -1,3 +1,4 @@
+import { computeCustomerBreakdown } from "@/features/dashboard/customer-breakdown";
 import { extractBillingType, summarizePaymentPurchases } from "@/features/payments/payment-purchase-summary";
 export { extractBillingType } from "@/features/payments/payment-purchase-summary";
 import { EventPageVisitType, EventStatus, OrderStatus, PaymentProvider, type Prisma } from "@prisma/client";
@@ -113,36 +114,11 @@ type PaidOrderLite = {
   _count: { tickets: number };
 };
 
-function getPaidTicketQuantity(orders: PaidOrderLite[]) {
+function getPaidTicketQuantity(orders: Pick<PaidOrderLite, "items" | "_count">[]) {
   return orders.reduce((sum, order) => {
     const itemQuantity = getAdmissionCount(order.items);
     return sum + (itemQuantity || order._count.tickets);
   }, 0);
-}
-
-function computeCustomerBreakdown(orders: PaidOrderLite[], previousCustomerIds: Set<string>) {
-  const paidOrdersTotal = orders.length;
-  const uniqueCustomers = new Set<string>();
-  const newCustomers = new Set<string>();
-  const recurringCustomers = new Set<string>();
-
-  for (const order of orders) {
-    uniqueCustomers.add(order.customerId);
-    if (previousCustomerIds.has(order.customerId)) {
-      recurringCustomers.add(order.customerId);
-    } else {
-      newCustomers.add(order.customerId);
-    }
-  }
-
-  return {
-    paidOrdersTotal,
-    uniqueCustomers: uniqueCustomers.size,
-    newCustomers: newCustomers.size,
-    recurringCustomers: recurringCustomers.size,
-    newCustomerRate: percentage(newCustomers.size, uniqueCustomers.size),
-    recurringCustomerRate: percentage(recurringCustomers.size, uniqueCustomers.size)
-  };
 }
 
 export async function getDashboardMetrics(
@@ -227,6 +203,7 @@ export async function getDashboardMetrics(
         id: true,
         status: true,
         customerId: true,
+        customer: { select: { document: true } },
         subtotalInCents: true,
         serviceFeeInCents: true,
         cardInterestInCents: true,
@@ -260,7 +237,9 @@ export async function getDashboardMetrics(
     prisma.order.findMany({
       where: previousPaidPeriodWhere,
       select: {
+        status: true,
         customerId: true,
+        customer: { select: { document: true } },
         subtotalInCents: true,
         serviceFeeInCents: true,
         cardInterestInCents: true,
@@ -288,9 +267,14 @@ export async function getDashboardMetrics(
           lt: periodStart
         }
       },
-      distinct: ["customerId"],
       select: {
-        customerId: true
+        customerId: true,
+        customer: { select: { document: true } },
+        status: true,
+        paidAt: true,
+        subtotalInCents: true,
+        totalInCents: true,
+        refundedInCents: true
       }
     }),
     prisma.order.findMany({
@@ -301,9 +285,14 @@ export async function getDashboardMetrics(
           lt: previousPeriodStart
         }
       },
-      distinct: ["customerId"],
       select: {
-        customerId: true
+        customerId: true,
+        customer: { select: { document: true } },
+        status: true,
+        paidAt: true,
+        subtotalInCents: true,
+        totalInCents: true,
+        refundedInCents: true
       }
     }),
     prisma.ticket.groupBy({
@@ -436,18 +425,18 @@ export async function getDashboardMetrics(
   const previousServiceFeesInCents = sumEffective(previousPaidOrders, "serviceFeeInCents");
   const currentCardInterestInCents = sumEffective(currentPaidOrders, "cardInterestInCents");
   const previousCardInterestInCents = sumEffective(previousPaidOrders, "cardInterestInCents");
-  const currentPaidTicketQuantity = getPaidTicketQuantity(currentPaidOrders as PaidOrderLite[]);
-  const previousPaidTicketQuantity = getPaidTicketQuantity(previousPaidOrders as PaidOrderLite[]);
+  const currentPaidTicketQuantity = getPaidTicketQuantity(currentPaidOrders);
+  const previousPaidTicketQuantity = getPaidTicketQuantity(previousPaidOrders);
   const currentAverageTicket = currentPaidTicketQuantity > 0 ? Math.round(currentTicketSalesInCents / currentPaidTicketQuantity) : 0;
   const previousAverageTicket = previousPaidTicketQuantity > 0 ? Math.round(previousTicketSalesInCents / previousPaidTicketQuantity) : 0;
 
   const currentCustomerBreakdown = computeCustomerBreakdown(
-    currentPaidOrders as PaidOrderLite[],
-    new Set(previousCustomersBeforePeriod.map((item) => item.customerId))
+    currentPaidOrders,
+    previousCustomersBeforePeriod
   );
   const previousCustomerBreakdown = computeCustomerBreakdown(
-    previousPaidOrders as PaidOrderLite[],
-    new Set(previousCustomersBeforePreviousPeriod.map((item) => item.customerId))
+    previousPaidOrders,
+    previousCustomersBeforePreviousPeriod
   );
 
   const countByTicketStatus = Object.fromEntries(ticketCounts.map((item) => [item.status, item._count._all]));

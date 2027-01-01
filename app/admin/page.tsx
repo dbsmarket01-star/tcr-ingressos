@@ -542,12 +542,14 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     },
     {
       label: "Novos clientes",
+      description: "Uma compra no período, sem compra anterior.",
       value: dashboard.kpis.newCustomers,
       delta: formatKpiDelta(dashboard.kpis.newCustomersChangePercent),
       icon: "users" as const
     },
     {
       label: "Clientes recorrentes",
+      description: "Compraram novamente, inclusive dentro do período. Sem cortesias ou estornos integrais.",
       value: dashboard.kpis.recurringCustomers,
       delta: formatKpiDelta(dashboard.kpis.recurringCustomersChangePercent),
       icon: "repeat" as const
@@ -629,7 +631,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
         <section className="dashboardGeneralKpiGrid" aria-label="Indicadores principais">
           {kpis.map((item) => (
-            <article className="dashboardGeneralKpiCard" key={item.label}>
+            <article className="dashboardGeneralKpiCard" key={item.label} title={"description" in item ? item.description : undefined}>
               <span className="dashboardGeneralKpiIcon">
                 <DashboardIcon kind={item.icon} />
               </span>
@@ -771,12 +773,12 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                 <div>
                   <strong>{formatPercentage(dashboard.customers.newCustomerRate, 0)}</strong>
                   <span>Novos clientes</span>
-                  <small>{dashboard.customers.newCustomers}</small>
+                  <small>{dashboard.customers.newCustomers} · sem recompra</small>
                 </div>
                 <div>
                   <strong>{formatPercentage(dashboard.customers.recurringCustomerRate, 0)}</strong>
                   <span>Recorrentes</span>
-                  <small>{dashboard.customers.recurringCustomers}</small>
+                  <small>{dashboard.customers.recurringCustomers} · com recompra, inclusive no período</small>
                 </div>
               </div>
               <div className="dashboardGeneralDonut is-small" style={{ background: customerMixChart }}>
