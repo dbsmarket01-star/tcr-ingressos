@@ -561,6 +561,10 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       icon: "percent" as const
     }
   ];
+  const recurringReportHref = `/admin/reports/recurring-customers?${new URLSearchParams({
+    startDate: dashboard.period.startDate,
+    endDate: dashboard.period.endDate
+  }).toString()}`;
 
   return (
     <AdminShell
@@ -632,6 +636,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         <section className="dashboardGeneralKpiGrid" aria-label="Indicadores principais">
           {kpis.map((item) => (
             <article className="dashboardGeneralKpiCard" key={item.label} title={"description" in item ? item.description : undefined}>
+              {item.label === "Clientes recorrentes" ? <Link className="dashboardGeneralKpiHelp" href={recurringReportHref} aria-label="Ver e baixar relatório de clientes recorrentes" title="Ver detalhes dos clientes recorrentes">?</Link> : null}
               <span className="dashboardGeneralKpiIcon">
                 <DashboardIcon kind={item.icon} />
               </span>
@@ -766,6 +771,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                 <h2>Novos vs. recorrentes</h2>
                 <p>Quem está chegando agora e quem voltou a comprar.</p>
               </div>
+              <Link className="secondaryButton smallButton" href={recurringReportHref}>Ver recorrentes</Link>
             </div>
 
             <div className="dashboardGeneralCustomerMix">

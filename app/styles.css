@@ -6281,6 +6281,32 @@ img.brandLogo[src*="elo-conference-wordmark-white"] {
   min-height: 174px;
   min-width: 0;
   padding: 20px;
+  position: relative;
+}
+
+.dashboardGeneralKpiHelp {
+  align-items: center;
+  background: #eef8f2;
+  border: 1px solid #b9ddcb;
+  border-radius: 999px;
+  color: #075c43;
+  display: inline-flex;
+  font-size: 15px;
+  font-weight: 800;
+  height: 27px;
+  justify-content: center;
+  position: absolute;
+  right: 17px;
+  text-decoration: none;
+  top: 17px;
+  width: 27px;
+}
+
+.dashboardGeneralKpiHelp:hover,
+.dashboardGeneralKpiHelp:focus-visible {
+  background: #d5efe0;
+  outline: 2px solid #075c43;
+  outline-offset: 2px;
 }
 
 .dashboardGeneralKpiIcon {

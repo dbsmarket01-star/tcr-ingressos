@@ -13,13 +13,13 @@ export type CustomerPurchase = {
 // Callers must scope both lists to the same organization and permitted events.
 // CPF is the checkout's validated buyer identity. Never merge by name, phone or
 // shared email; records without a valid CPF retain their own customerId.
-function buyerKey(order: CustomerPurchase) {
+export function buyerKey(order: CustomerPurchase) {
   return isValidCpf(order.customer.document)
     ? `cpf:${onlyDocumentDigits(order.customer.document)}`
     : `customer:${order.customerId}`;
 }
 
-function isPurchase(order: CustomerPurchase) {
+export function isPurchase(order: CustomerPurchase) {
   return order.status === "PAID" && order.paidAt !== null &&
     order.subtotalInCents > 0 && order.totalInCents > order.refundedInCents;
 }
