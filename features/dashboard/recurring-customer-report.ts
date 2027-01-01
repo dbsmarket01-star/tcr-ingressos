@@ -2,22 +2,40 @@ import { buyerKey, computeCustomerBreakdown, isPurchase, type CustomerPurchase }
 import { buildDashboardEventWhere } from "@/features/dashboard/dashboard.service";
 import { prisma } from "@/lib/prisma";
 import { getReportPeriod } from "@/features/reports/report-period";
+import { allocateOrderAmountsAfterRefund } from "@/features/finance/order-refund-allocation";
+import { extractBillingType } from "@/features/payments/payment-purchase-summary";
+import type { PaymentProvider } from "@prisma/client";
 
 export type RecurringReportOrder = CustomerPurchase & {
   code: string;
   customer: { document: string | null; name: string; email: string };
-  event: { id: string; title: string };
+  event: { id: string; title: string; startsAt?: Date };
+  discountInCents: number;
+  pixDiscountInCents: number;
+  serviceFeeInCents: number;
+  cardInterestInCents: number;
+  payment: { provider: PaymentProvider; rawPayload: unknown; pixQrCodePayload: string | null } | null;
   items: Array<{ quantity: number; admissionsPerUnit: number }>;
+};
+
+export type RecurringPurchase = {
+  code: string; paidAt: Date; eventId: string; eventTitle: string;
+  commercialUnits: number; admissions: number; ticketAmountInCents: number;
+  paymentMethod: "Pix" | "Cartão" | "Outro";
 };
 
 export type RecurringCustomerRow = {
   key: string;
   name: string;
   email: string;
+  identity: string;
+  associatedEmails: string[];
   orderCount: number;
   commercialUnits: number;
   admissions: number;
-  periodEvents: Array<{ id: string; title: string; orders: number; admissions: number }>;
+  ticketAmountInCents: number;
+  periodEvents: Array<{ id: string; title: string; orders: number; admissions: number; ticketAmountInCents: number }>;
+  purchases: RecurringPurchase[];
   historicalOrders: number;
   historicalAdmissions: number;
   historicalEvents: string[];
@@ -29,7 +47,24 @@ function quantities(order: RecurringReportOrder) {
   return { commercialUnits, admissions };
 }
 
-export function buildRecurringCustomerRows(periodOrders: RecurringReportOrder[], earlierOrders: RecurringReportOrder[]) {
+function eventTitle(order: RecurringReportOrder) {
+  if (!order.event.startsAt) return order.event.title;
+  const date = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(order.event.startsAt);
+  return `${order.event.title} · ${date}`;
+}
+
+function purchase(order: RecurringReportOrder): RecurringPurchase {
+  const amounts = allocateOrderAmountsAfterRefund(order);
+  const method = extractBillingType(order.payment?.rawPayload, order.payment?.provider ?? "SIMULATED", Boolean(order.payment?.pixQrCodePayload));
+  return {
+    code: order.code, paidAt: order.paidAt!, eventId: order.event.id, eventTitle: eventTitle(order),
+    ...quantities(order),
+    ticketAmountInCents: Math.max(0, amounts.subtotalInCents - amounts.discountInCents - amounts.pixDiscountInCents),
+    paymentMethod: method === "PIX" ? "Pix" : method === "CREDIT_CARD" ? "Cartão" : "Outro"
+  };
+}
+
+export function buildRecurringCustomerRows(periodOrders: RecurringReportOrder[], earlierOrders: RecurringReportOrder[], eventId?: string) {
   const validEarlier = earlierOrders.filter(isPurchase);
   const validPeriod = periodOrders.filter(isPurchase);
   const earlierByBuyer = new Map<string, RecurringReportOrder[]>();
@@ -50,35 +85,45 @@ export function buildRecurringCustomerRows(periodOrders: RecurringReportOrder[],
     const newest = current.reduce((latest, order) =>
       (order.paidAt?.getTime() ?? 0) > (latest.paidAt?.getTime() ?? 0) ? order : latest
     );
-    const periodEvents = new Map<string, { id: string; title: string; orders: number; admissions: number }>();
+    const purchases = current.map(purchase).filter((item) => !eventId || item.eventId === eventId);
+    if (!purchases.length) continue;
+    const periodEvents = new Map<string, { id: string; title: string; orders: number; admissions: number; ticketAmountInCents: number }>();
     let commercialUnits = 0;
     let admissions = 0;
-    for (const order of current) {
-      const count = quantities(order);
-      commercialUnits += count.commercialUnits;
-      admissions += count.admissions;
-      const event = periodEvents.get(order.event.id) ?? { id: order.event.id, title: order.event.title, orders: 0, admissions: 0 };
+    let ticketAmountInCents = 0;
+    for (const item of purchases) {
+      commercialUnits += item.commercialUnits;
+      admissions += item.admissions;
+      ticketAmountInCents += item.ticketAmountInCents;
+      const event = periodEvents.get(item.eventId) ?? { id: item.eventId, title: item.eventTitle, orders: 0, admissions: 0, ticketAmountInCents: 0 };
       event.orders++;
-      event.admissions += count.admissions;
-      periodEvents.set(order.event.id, event);
+      event.admissions += item.admissions;
+      event.ticketAmountInCents += item.ticketAmountInCents;
+      periodEvents.set(item.eventId, event);
     }
+    const allOrders = [...earlier, ...current];
+    const associatedEmails = [...new Set(allOrders.map((order) => order.customer.email.trim().toLowerCase()).filter(Boolean))].sort();
     rows.push({
       key,
       name: newest.customer.name,
       email: newest.customer.email,
-      orderCount: current.length,
+      identity: key.startsWith("cpf:") ? `CPF válido · final ${key.slice(-4)}` : "Cadastro individual · CPF não validado",
+      associatedEmails,
+      orderCount: purchases.length,
       commercialUnits,
       admissions,
+      ticketAmountInCents,
       periodEvents: [...periodEvents.values()].sort((a, b) => a.title.localeCompare(b.title, "pt-BR")),
+      purchases: purchases.sort((a, b) => a.paidAt.getTime() - b.paidAt.getTime()),
       historicalOrders: earlier.length + current.length,
-      historicalAdmissions: [...earlier, ...current].reduce((sum, order) => sum + quantities(order).admissions, 0),
-      historicalEvents: [...new Map([...earlier, ...current].map((order) => [order.event.id, order.event.title])).values()]
+      historicalAdmissions: allOrders.reduce((sum, order) => sum + quantities(order).admissions, 0),
+      historicalEvents: [...new Map(allOrders.map((order) => [order.event.id, eventTitle(order)])).values()]
         .sort((a, b) => a.localeCompare(b, "pt-BR"))
     });
   }
   rows.sort((a, b) => b.admissions - a.admissions || a.name.localeCompare(b.name, "pt-BR"));
   const breakdown = computeCustomerBreakdown(periodOrders, earlierOrders);
-  if (rows.length !== breakdown.recurringCustomers) {
+  if (!eventId && rows.length !== breakdown.recurringCustomers) {
     throw new Error("A listagem de recorrentes não confere com o indicador do dashboard.");
   }
   return { rows, recurringCustomers: rows.length };
@@ -86,7 +131,7 @@ export function buildRecurringCustomerRows(periodOrders: RecurringReportOrder[],
 
 export async function getRecurringCustomerReport(
   organizationId: string,
-  filters: { startDate?: string; endDate?: string },
+  filters: { startDate?: string; endDate?: string; eventId?: string },
   allowedEventIds?: string[] | null
 ) {
   const period = getReportPeriod({ defaultDaysBack: 6, ...filters });
@@ -100,13 +145,18 @@ export async function getRecurringCustomerReport(
     select: {
       code: true, customerId: true, customer: { select: { name: true, email: true, document: true } },
       status: true, paidAt: true, subtotalInCents: true, totalInCents: true, refundedInCents: true,
-      event: { select: { id: true, title: true } },
+      discountInCents: true, pixDiscountInCents: true, serviceFeeInCents: true, cardInterestInCents: true,
+      event: { select: { id: true, title: true, startsAt: true } },
+      payment: { select: { provider: true, rawPayload: true, pixQrCodePayload: true } },
       items: { select: { quantity: true, admissionsPerUnit: true } }
     }
   });
   const periodOrders = orders.filter((order) => order.paidAt && order.paidAt >= period.start);
   const earlierOrders = orders.filter((order) => order.paidAt && order.paidAt < period.start);
-  return { ...buildRecurringCustomerRows(periodOrders, earlierOrders), period: {
+  const events = [...new Map(periodOrders.filter(isPurchase).map((order) => [order.event.id, { id: order.event.id, title: eventTitle(order) }])).values()]
+    .sort((a, b) => a.title.localeCompare(b.title, "pt-BR"));
+  const selectedEventId = events.some((event) => event.id === filters.eventId) ? filters.eventId : undefined;
+  return { ...buildRecurringCustomerRows(periodOrders, earlierOrders, selectedEventId), events, selectedEventId, period: {
     startDate: period.startDateInput, endDate: period.endDateInput
   } };
 }

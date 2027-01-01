@@ -1,0 +1,20 @@
+.filters{align-items:end;background:white;border:1px solid #dbe8e2;border-radius:14px;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;padding:14px}
+.filters label{color:#36534a;font-size:13px;font-weight:700;width:100%}
+.filters select{background:white;border:1px solid #cbded4;border-radius:9px;flex:1;min-width:220px;padding:10px}
+.cards{display:grid;gap:10px;padding:0 16px 16px}
+.customerCard{border:1px solid #dce9e1;border-radius:11px;overflow:hidden}
+.customerCard summary{align-items:center;cursor:pointer;display:flex;gap:14px;justify-content:space-between;list-style:none;padding:14px 16px}
+.customerCard summary::-webkit-details-marker{display:none}
+.customerCard[open] summary{background:#edf7f0;border-bottom:1px solid #dce9e1}
+.customerCard summary strong,.customerCard summary small{display:block}
+.customerCard summary small{color:#5b6f64;font-size:12px;margin-top:3px}
+.customerTotals{color:#06543d;font-weight:800;text-align:right;white-space:nowrap}
+.customerDetails{color:#435a4d;font-size:13px;line-height:1.5;padding:14px 16px}
+.customerDetails p{margin:0 0 12px}
+.purchaseList{display:grid;gap:8px;margin:12px 0}
+.purchase{background:#f5faf7;border:1px solid #e0ede4;border-radius:8px;display:grid;gap:2px;padding:10px}
+.purchase span{color:#52675b}
+.purchase b{color:#06543d}
+.pagination{align-items:center;border-top:1px solid #e4ede7;display:flex;justify-content:space-between;padding:14px 20px}
+.pagination a{color:#075c43;font-weight:700}
+@media(max-width:520px){.customerCard summary{align-items:flex-start;flex-direction:column}.customerTotals{text-align:left;white-space:normal}}

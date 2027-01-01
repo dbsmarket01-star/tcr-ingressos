@@ -4,7 +4,13 @@ type Report = {
   rows: RecurringCustomerRow[];
   recurringCustomers: number;
   period: { startDate: string; endDate: string };
+  selectedEventId?: string;
+  events?: Array<{ id: string; title: string }>;
 };
+
+function money(cents: number) {
+  return `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 const width = 842;
 const height = 595;
@@ -73,10 +79,11 @@ export function buildRecurringCustomersPdf(report: Report) {
       rect(0, 520, width, 75, "0.02 0.32 0.23 rg"),
       text(34, 565, "TCR INGRESSOS  |  CLIENTES RECORRENTES", 16, true, "1 1 1 rg"),
       text(34, 542, `Compras pagas: ${report.period.startDate} a ${report.period.endDate}`, 9, false, "0.82 0.95 0.87 rg"),
-      text(34, 496, `${report.recurringCustomers} compradores com recompra | 1 unidade de camarote pode gerar varios ingressos de acesso`, 9, true)
+      text(34, 496, `${report.recurringCustomers} compradores com recompra | Ingressos: ${money(report.rows.reduce((sum, row) => sum + row.ticketAmountInCents, 0))}`, 9, true),
+      text(34, 480, `Evento: ${report.events?.find((event) => event.id === report.selectedEventId)?.title ?? "Todos os eventos"}`, 8)
     ];
     pages.push(commands);
-    y = 465;
+    y = 452;
   }
   function line(value: string, indent = 0, size = 8, bold = false, color?: string) {
     for (const segment of wrap(value, indent ? 108 : 115)) {
@@ -92,16 +99,18 @@ export function buildRecurringCustomersPdf(report: Report) {
     commands.push(rect(30, y + 11, 782, 2, "0.76 0.87 0.80 rg"));
     line(`${index + 1}. ${row.name}  |  ${row.email}`, 0, 10, true);
     y -= 4;
-    line(`No periodo: ${row.orderCount} pedido(s), ${row.commercialUnits} unidade(s), ${row.admissions} ingresso(s) de acesso, ${row.periodEvents.length} evento(s). Historico: ${row.historicalOrders} pedido(s), ${row.historicalAdmissions} ingresso(s), ${row.historicalEvents.length} evento(s).`, 8);
-    line("Eventos comprados no periodo:", 8, 8, true);
-    for (const event of row.periodEvents) line(`${event.title}: ${event.orders} pedido(s), ${event.admissions} ingresso(s)`, 16, 8);
+    line(`${row.identity}. No filtro: ${row.orderCount} pedido(s), ${row.admissions} ingresso(s), ${money(row.ticketAmountInCents)} somente em ingressos.`, 8);
+    if (row.associatedEmails.length > 1) line(`E-mails associados: ${row.associatedEmails.join("; ")}`, 8, 7.5);
+    line("Compras e forma de pagamento:", 8, 8, true);
+    for (const purchase of row.purchases) line(`${purchase.eventTitle} | ${purchase.code} | ${purchase.admissions} ingresso(s) | ${purchase.paymentMethod} | ${money(purchase.ticketAmountInCents)}`, 16, 8);
+    line(`Historico: ${row.historicalOrders} pedidos, ${row.historicalAdmissions} ingressos, ${row.historicalEvents.length} evento(s) distintos.`, 8, 7.5);
     line(`Eventos no historico: ${row.historicalEvents.join("; ")}`, 8, 7.5, false, "0.29 0.40 0.35 rg");
     y -= 10;
   }
   const total = pages.length;
   for (const [index, page] of pages.entries()) {
     page.push(rect(0, 0, width, 30, "0.94 0.97 0.95 rg"));
-    page.push(text(34, 12, "Somente pedidos pagos. Cortesias e estornos integrais excluidos. Historico ate o fim do periodo.", 7));
+    page.push(text(34, 12, "Valores sem taxas ou juros. Cortesias e estornos integrais excluidos. CPF valido ou cadastro separado.", 7));
     page.push(text(754, 12, `Pagina ${index + 1}/${total}`, 7, true));
   }
   return pdfFromPages(pages.map((page) => page.join("\n")));

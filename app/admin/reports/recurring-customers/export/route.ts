@@ -10,7 +10,8 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const report = await getRecurringCustomerReport(admin.organizationId, {
     startDate: query.get("startDate") ?? undefined,
-    endDate: query.get("endDate") ?? undefined
+    endDate: query.get("endDate") ?? undefined,
+    eventId: query.get("eventId") ?? undefined
   }, getAdminAllowedEventIds(admin));
   return new NextResponse(buildRecurringCustomersPdf(report), {
     headers: {
